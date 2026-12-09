@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "Se você utilizar este software ou seus artefatos experimentais, cite o artigo original e esta reprodução."
+title: "Reprodução do Seismic: Recuperação Aproximada sobre Representações Esparsas Aprendidas no Conjunto NQ-Splade"
+type: software
+authors:
+  - family-names: "Gregório"
+    given-names: "Pedro Henrique Silva da Costa"
+license: MIT
+keywords:
+  - Seismic
+  - learned sparse retrieval
+  - SPLADE
+  - inverted index
+  - experimental reproduction
+references:
+  - type: conference-paper
+    title: "Efficient Inverted Indexes for Approximate Retrieval over Learned Sparse Representations"
+    authors:
+      - family-names: "Bruch"
+        given-names: "Sebastian"
+      - family-names: "Nardini"
+        given-names: "Franco Maria"
+      - family-names: "Rulli"
+        given-names: "Cosimo"
+      - family-names: "Venturini"
+        given-names: "Rossano"
+    collection-title: "Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval"
+    year: 2024
+    start: 152
+    end: 162
+    doi: "10.1145/3626772.3657769"

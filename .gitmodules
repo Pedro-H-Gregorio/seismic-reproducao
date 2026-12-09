@@ -1,0 +1,4 @@
+[submodule "seismic"]
+	path = seismic
+	url = https://github.com/tusKANNy/seismic.git
+	ignore = untracked

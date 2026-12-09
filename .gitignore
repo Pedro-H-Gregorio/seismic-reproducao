@@ -1,0 +1,25 @@
+# Ambiente, dados e arquivos de trabalho (reproduzíveis; não versionar)
+.venv/
+__pycache__/
+dados/
+
+# Manuscrito: versionar só o texto, as figuras e o PDF final.
+/manuscript/template/
+/manuscript/paper/acmart.cls
+/manuscript/paper/ACM-Reference-Format.bst
+/manuscript/paper/build/*
+!/manuscript/paper/build/.gitkeep
+!/manuscript/paper/build/*.pdf
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+
+# Guias de agentes de código (locais, como no repositório do AgentRx)
+AGENTS.md
+CLAUDE.md
+indent.log

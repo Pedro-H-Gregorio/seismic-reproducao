@@ -1,0 +1,65 @@
+---
+output:
+  md_document:
+    variant: gfm
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+artigo <- read.csv("csv/artigo_nq_splade.csv")
+nosso  <- read.csv("csv/reproducao_nq_splade.csv")
+
+seismic <- artigo[artigo$metodo == "SEISMIC", c("acuracia", "latencia_us")]
+names(seismic)[2] <- "artigo_us"
+comp <- merge(seismic, nosso, by = "acuracia")
+names(comp)[names(comp) == "latencia_us"] <- "reproducao_us"
+comp$diferenca_us <- comp$reproducao_us - comp$artigo_us
+comp$razao <- round(comp$reproducao_us / comp$artigo_us, 2)
+write.csv(comp, "csv/comparacao_seismic.csv", row.names = FALSE)
+
+pyann <- artigo[artigo$metodo == "PyANN", c("acuracia", "latencia_us")]
+names(pyann)[2] <- "pyann_artigo_us"
+```
+
+# SEISMIC no NQ-Splade: artigo x reprodução
+
+Métrica: latência média em µs por consulta, com 1 thread, no menor tempo que atinge cada corte de `recall@10` (Tabela 1 do
+artigo, SPLADE no NQ). A reprodução usa 3.452 consultas, o artigo cita 7.842. Fontes: `csv/artigo_nq_splade.csv` e
+`csv/reproducao_nq_splade.csv`.
+
+## Latência por corte de acurácia
+
+```{r tabela}
+knitr::kable(
+  comp[, c("acuracia", "artigo_us", "reproducao_us", "diferenca_us", "razao", "recall", "heap_factor", "query_cut")],
+  col.names = c("Acurácia (%)", "Artigo (µs)", "Reprodução (µs)", "Diferença (µs)", "Razão", "Recall obtido (%)",
+                "heap_factor", "query_cut")
+)
+```
+
+A reprodução ficou mais lenta que o artigo em `r sum(comp$razao > 1)` de `r nrow(comp)` cortes. A razão
+reprodução/artigo vai de `r min(comp$razao)` a `r max(comp$razao)`, com média `r round(mean(comp$razao), 2)`.
+
+## Contexto: PyANN, o melhor baseline do artigo
+
+```{r pyann}
+ctx <- merge(comp[, c("acuracia", "artigo_us", "reproducao_us")], pyann, by = "acuracia")
+knitr::kable(ctx, col.names = c("Acurácia (%)", "SEISMIC artigo (µs)", "SEISMIC reprodução (µs)", "PyANN artigo (µs)"))
+```
+
+## Gráfico
+
+```{r grafico}
+png("comparacao_nq_splade.png", width = 900, height = 520)
+plot(seismic$acuracia, seismic$artigo_us, type = "b", pch = 16, col = "steelblue", log = "y",
+     ylim = range(c(comp$artigo_us, comp$reproducao_us, pyann$pyann_artigo_us)),
+     xlab = "Acurácia (recall@10, %)", ylab = "Latência (µs/consulta, escala log)",
+     main = "SEISMIC no NQ-Splade: artigo x reprodução")
+lines(comp$acuracia, comp$reproducao_us, type = "b", pch = 17, col = "firebrick")
+lines(pyann$acuracia, pyann$pyann_artigo_us, type = "b", pch = 1, lty = 2, col = "gray50")
+legend("topleft", legend = c("SEISMIC (artigo)", "SEISMIC (reprodução)", "PyANN (artigo)"),
+       col = c("steelblue", "firebrick", "gray50"), pch = c(16, 17, 1), lty = c(1, 1, 2))
+invisible(dev.off())
+```
+
+![Latência por corte de acurácia](comparacao_nq_splade.png)

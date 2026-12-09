@@ -1,0 +1,25 @@
+[project]
+name = "seismic-reproducao"
+version = "0.1.0"
+description = "Reprodução do Seismic (SIGIR'24) no NQ-Splade"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "seismic",
+    "numpy",
+    "pandas",
+    "tqdm",
+    "tabulate",
+]
+
+[tool.uv.sources]
+seismic = { path = "seismic", editable = true }
+
+# O pyproject.toml do seismic não declara `project.version` (o maturin 0.14 o lê do Cargo.toml),
+# então o uv não consegue ler nem construir o pacote. Este metadado estático permite resolver
+# e travar o seismic no uv.lock sem alterar o submódulo. A interface Python (maturin) não é
+# usada no experimento, que roda os executáveis Rust; por isso se usa `uv sync --no-install-package seismic` e `uv run --no-sync`.
+[[tool.uv.dependency-metadata]]
+name = "seismic"
+version = "0.1.0"
+requires-dist = []

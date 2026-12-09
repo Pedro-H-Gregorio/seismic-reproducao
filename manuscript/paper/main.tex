@@ -1,0 +1,81 @@
+\documentclass[sigconf]{acmart}
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{acmlicensed}
+\copyrightyear{2026}
+\acmYear{2026}
+\acmDOI{XXXXXXX.XXXXXXX}
+\acmConference[Conference acronym 'XX]{Conferência}{2026}{Campina Grande, PB}
+\acmISBN{978-1-4503-XXXX-X/2026/06}
+\usepackage[portuguese]{babel}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\begin{document}
+
+\title{Reprodução do Seismic: Recuperação Aproximada sobre Representações Esparsas Aprendidas no Conjunto NQ-Splade}
+
+% \author{Pedro Henrique Silva da Costa Gregório}
+% \affiliation{%
+% 	\institution{Universidade Federal de Campina Grande (UFCG)}
+% 	\city{Campina Grande}
+% 	\state{PB}
+% 	\country{Brasil}
+% }
+
+\begin{abstract}
+	% Resumo: problema do artigo original, o que foi reproduzido (um conjunto, o menor), a máquina reduzida,
+	% o resultado principal (razão de latência reprodução/artigo) e a conclusão.
+\end{abstract}
+
+\maketitle
+
+\section{Introdução}
+% Contexto: recuperação esparsa aprendida (LSR), SPLADE, MIPS, limites do WAND e do MaxScore.
+% Artigo original: Bruch et al., SIGIR '24 (Seismic). Esta é uma reprodução, não uma extensão.
+% Pergunta: os resultados do artigo se mantêm em hardware reduzido, com a mesma metodologia e as consultas
+% disponibilizadas pelos autores (3.452 de 7.842, uma limitação)? Contribuições deste trabalho.
+
+\section{Fundamentação Teórica}
+% LSR e SPLADE; busca por máximo produto interno; índice invertido; o algoritmo do Seismic
+% (poda estática, blocos, resumos, índice direto, processamento de consultas).
+
+\section{Desenho da Reprodução}
+\subsection{Artigo original e escopo reproduzido}
+% Tabela 1 do artigo, SPLADE no NQ; um conjunto de dados; mesma métrica (latência com 1 thread por corte de recall).
+
+\subsection{Conjunto de dados}
+% NQ-Splade: https://huggingface.co/datasets/tuskanny/seismic-nq-splade
+% 2.680.893 documentos; 3.452 consultas (o artigo cita 7.842).
+
+\subsection{Ambiente experimental}
+% Máquina do artigo (i9-9900K, 64 GiB) contra esta (i7-13700HX; experimento limitado a 20 GiB sem swap,
+% a máquina tem 31 GiB).
+% Seismic na tag SIGIR (commit 1d57e20), sem modificações. Conversão em streaming (ver ADR 0001).
+
+\subsection{Procedimento e parâmetros}
+% Índice: --n-postings 3500, fração de centróides 0,15, α = 0,5 (README do Seismic). O código trunca as listas em
+% 3.500 × 1,5 = 5.250 entradas, o λ do artigo no NQ: mesmo valor, nomes diferentes.
+% Grade: heap-factor de 0,6 a 1,0 e query-cut de 1 a 10 (50 configurações).
+
+\section{Resultados}
+% Tabela de latência por corte de recall (resultados/comparacao_nq_splade.md) e figura
+% (resultados/comparacao_nq_splade.png, copiar para figures/).
+
+\section{Discussão}
+% Razão reprodução/artigo, comparação com o PyANN, hipóteses para a diferença (marcar o que não foi medido).
+
+\section{Conclusão}
+\subsection{Reprodutibilidade e artefatos}
+% Repositório, versão do Seismic, instruções e dados (acrescentar o endereço quando o repositório for publicado).
+
+\section{Ameaças à Validade}
+% Interna, de construto, externa e de conclusão (ver docs/DIFERENCAS-REPRODUCAO.md).
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}
