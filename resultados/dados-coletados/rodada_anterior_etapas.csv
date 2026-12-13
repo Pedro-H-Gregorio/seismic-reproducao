@@ -1,0 +1,11 @@
+log,tempo,ram_gib
+00_ambiente.log,-,0.00
+01_compilacao.log,0:18.52,0.97
+02_conversao.log,6:20.79,3.78
+03_indice.log,23:07.89,14.05
+04_groundtruth.log,2:53.89,2.58
+05_consulta.log,0:09.92,11.17
+05_recall.log,-,0.00
+06_grid_search.log,7:22.86,11.17
+07_extract_results.log,-,0.00
+08_comparacao_R.log,-,0.00

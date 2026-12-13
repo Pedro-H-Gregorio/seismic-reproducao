@@ -2,3 +2,7 @@
 	path = seismic
 	url = https://github.com/tusKANNy/seismic.git
 	ignore = untracked
+[submodule "pyanns"]
+	path = pyanns
+	url = https://github.com/hhy3/pyanns.git
+	ignore = dirty

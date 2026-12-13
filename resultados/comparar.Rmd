@@ -2,64 +2,294 @@
 output:
   md_document:
     variant: gfm
+    md_extensions: -autolink_bare_uris
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE)
-artigo <- read.csv("csv/artigo_nq_splade.csv")
-nosso  <- read.csv("csv/reproducao_nq_splade.csv")
+options(OutDec = ",")
+D <- "dados-coletados"
+M <- 32
+L <- 1000
+sufixo <- Sys.getenv("PYANNS_SUFIXO", "")
+cortes <- 90:97
+dir.create("figuras", showWarnings = FALSE)
 
-seismic <- artigo[artigo$metodo == "SEISMIC", c("acuracia", "latencia_us")]
-names(seismic)[2] <- "artigo_us"
-comp <- merge(seismic, nosso, by = "acuracia")
+ler <- function(nome) read.delim(file.path(D, nome), sep = ifelse(grepl("tsv$", nome), "\t", ","))
+tabela <- function(x, ...) knitr::kable(x, format.args = list(decimal.mark = ",", big.mark = "."), ...)
+razao <- function(a, b) round(a / b, 1)
+um <- function(x) format(round(x, 2), decimal.mark = ",", nsmall = 2)
+q4 <- function(x) format(round(x, 4), decimal.mark = ",", nsmall = 4)
+
+artigo <- ler("artigo_nq_splade.csv")
+nosso <- ler("reproducao_nq_splade.csv")
+anterior <- ler("rodada_anterior_nq_splade.csv")
+mrr_grid <- ler("mrr_grid.tsv")
+exato <- ler("mrr_exato.tsv")
+pya_busca <- ler(sprintf("pyanns_R%d_L%d_busca%s.tsv", M, L, sufixo))
+pya_mrr <- ler(sprintf("pyanns_R%d_L%d_mrr%s.tsv", M, L, sufixo))
+
+# Menor latência com recall acima do corte, mesmo critério de seismic/scripts/extract_results.py.
+melhor <- function(df, corte) {
+  d <- df[df$recall > corte, ]
+  d[which.min(d$us), ]
+}
+pya_corte <- do.call(rbind, lapply(cortes, function(c) cbind(corte = c, melhor(pya_busca, c))))
+
+sis_art <- artigo[artigo$metodo == "SEISMIC", c("acuracia", "latencia_us")]
+pya_art <- artigo[artigo$metodo == "PyANN", c("acuracia", "latencia_us")]
+names(sis_art)[2] <- "artigo_us"
+names(pya_art)[2] <- "pyanns_artigo_us"
+
+# 1. Seismic: artigo x reprodução
+comp <- merge(sis_art, nosso, by = "acuracia")
 names(comp)[names(comp) == "latencia_us"] <- "reproducao_us"
 comp$diferenca_us <- comp$reproducao_us - comp$artigo_us
 comp$razao <- round(comp$reproducao_us / comp$artigo_us, 2)
-write.csv(comp, "csv/comparacao_seismic.csv", row.names = FALSE)
+write.csv(comp, file.path(D, "comparacao_seismic.csv"), row.names = FALSE)
 
-pyann <- artigo[artigo$metodo == "PyANN", c("acuracia", "latencia_us")]
-names(pyann)[2] <- "pyann_artigo_us"
+# 2. Seismic x PyANN
+cmp <- data.frame(
+  corte = cortes, seismic_us = nosso$latencia_us, ef = pya_corte$ef, pyanns_us = pya_corte$us,
+  pyanns_recall = pya_corte$recall
+)
+cmp$razao <- razao(cmp$pyanns_us, cmp$seismic_us)
+cmp$pyanns_artigo_us <- pya_art$pyanns_artigo_us
+cmp$seismic_artigo_us <- sis_art$artigo_us
+cmp$razao_artigo <- razao(cmp$pyanns_artigo_us, cmp$seismic_artigo_us)
+write.csv(cmp, file.path(D, "comparacao_pyanns_seismic.csv"), row.names = FALSE)
+
+# 3. Qualidade do ranqueamento: Seismic na configuração de cada corte, PyANN no mesmo ef
+sis_q <- merge(nosso[, c("acuracia", "heap_factor", "query_cut")], mrr_grid, by = c("heap_factor", "query_cut"))
+sis_q <- sis_q[order(sis_q$acuracia), ]
+pya_q <- pya_mrr[match(cmp$ef, pya_mrr$ef), ]
+qual <- data.frame(
+  corte = cortes, seis_us = sis_q$time, seis_rec = sis_q$recall, seis_mrr = round(sis_q$mrr10, 4),
+  seis_ndcg = round(sis_q$ndcg10, 4), ef = cmp$ef, pya_us = pya_q$us_por_consulta,
+  pya_rec = pya_q$recall10, pya_mrr = pya_q$mrr10, pya_ndcg = pya_q$ndcg10
+)
+write.csv(qual, file.path(D, "comparacao_pyanns_seismic_mrr.csv"), row.names = FALSE)
+
+# 4. Custos: tempo e pico de RAM das etapas (logs de /usr/bin/time -v)
+segundos <- function(t) {
+  p <- as.numeric(strsplit(t, ":")[[1]])
+  sum(p * 60^(rev(seq_along(p)) - 1))
+}
+formata <- function(s) {
+  if (s >= 3600) {
+    sprintf("%d h %02d min", s %/% 3600, round((s %% 3600) / 60))
+  } else {
+    sprintf("%d min %02d s", s %/% 60, round(s %% 60))
+  }
+}
+metrica <- function(arq) {
+  x <- readLines(file.path("logs", arq), warn = FALSE)
+  t <- sub(".*: ", "", grep("Elapsed \\(wall clock\\)", x, value = TRUE))
+  r <- as.numeric(sub(".*: ", "", grep("Maximum resident set size", x, value = TRUE)))
+  c(tempo = segundos(t), ram = r / 1024^2)
+}
+etapas <- data.frame(
+  arq = c("02_conversao.log", "03_indice.log", "04_groundtruth.log", "06_grid_search.log"),
+  nome = c(
+    "Conversão dos dados", "Construção do índice (Seismic)", "Gabarito exato (top-10)",
+    "Grade de 50 configurações (Seismic)"
+  )
+)
+custo <- t(sapply(etapas$arq, metrica))
+etapas_ant <- read.csv(file.path(D, "rodada_anterior_etapas.csv"))
+etapas_ant$s <- sapply(etapas_ant$tempo, function(t) if (t == "-") NA else segundos(t))
+custo_ant <- etapas_ant[match(etapas$arq, etapas_ant$log), ]
+
+pya_log <- sprintf("pyanns_R%d_L%d_busca.log", M, L)
+pya_custo <- tryCatch(
+  {
+    x <- readLines(file.path("logs", pya_log), warn = FALSE)
+    b <- as.numeric(sub(" s.*", "", sub(".*build do grafo: ", "", grep("build do grafo", x, value = TRUE))))
+    c(build = b, ram = unname(metrica(pya_log)["ram"]))
+  },
+  error = function(e) c(build = NA, ram = NA)
+)
 ```
 
-# SEISMIC no NQ-Splade: artigo x reprodução
+# Seismic x PyANN no NQ-Splade: reprodução e artigo
 
-Métrica: latência média em µs por consulta, com 1 thread, no menor tempo que atinge cada corte de `recall@10` (Tabela 1 do
-artigo, SPLADE no NQ). A reprodução usa 3.452 consultas, o artigo cita 7.842. Fontes: `csv/artigo_nq_splade.csv` e
-`csv/reproducao_nq_splade.csv`.
+Latência média em µs por consulta, com 1 *thread*, no menor tempo que atinge cada corte de `recall@10` (Tabela 1 do
+artigo, SPLADE no NQ). A reprodução usa 3.452 consultas e o artigo cita 7.842. Os valores do artigo servem só de
+referência. O PyANN da reprodução é o `hhy3/pyanns` no *commit* `cbb5c81`, com `M = 32` e `ef_c = 1000` (uma das dez
+combinações da grade do artigo), sobre os mesmos documentos, consultas e gabarito exato do Seismic.
 
-## Latência por corte de acurácia
+Fontes: `dados-coletados/` (`artigo_nq_splade.csv`, `reproducao_nq_splade.csv`, `grid_search.tsv`, `mrr_grid.tsv`,
+`mrr_exato.tsv`, `pyanns_R32_L1000_busca.tsv`, `pyanns_R32_L1000_mrr.tsv`) e `logs/`. Este arquivo é a única saída
+textual do `comparar.Rmd`; nada aqui é editado à mão.
 
-```{r tabela}
-knitr::kable(
-  comp[, c("acuracia", "artigo_us", "reproducao_us", "diferenca_us", "razao", "recall", "heap_factor", "query_cut")],
-  col.names = c("Acurácia (%)", "Artigo (µs)", "Reprodução (µs)", "Diferença (µs)", "Razão", "Recall obtido (%)",
-                "heap_factor", "query_cut")
+## 1. Seismic contra o PyANN na reprodução
+
+```{r latencia}
+t1 <- data.frame(
+  cmp$corte, cmp$seismic_us, cmp$pyanns_us, cmp$ef, cmp$pyanns_recall, cmp$razao,
+  cmp$seismic_artigo_us, cmp$pyanns_artigo_us, cmp$razao_artigo
+)
+tabela(t1, col.names = c(
+  "Acurácia (%)", "Seismic (µs)", "PyANN (µs)", "`ef_s` do PyANN", "Recall do PyANN (%)",
+  "PyANN / Seismic", "Seismic, artigo (µs)", "PyANN, artigo (µs)", "PyANN / Seismic, artigo"
+))
+```
+
+Na reprodução o Seismic foi de `r min(cmp$razao)` a `r max(cmp$razao)` vezes mais rápido que o PyANN (média
+`r um(mean(cmp$razao))`). Nos valores do artigo a razão vai de `r min(cmp$razao_artigo)` a `r max(cmp$razao_artigo)`
+(média `r um(mean(cmp$razao_artigo))`). A latência do PyANN vem de uma configuração de índice; outras combinações de
+`M` e `ef_c` não foram medidas.
+
+```{r grafico-latencia}
+png("figuras/latencia_pyanns_seismic.png", width = 1600, height = 1000, res = 220)
+par(mar = c(4.2, 4.6, 0.6, 0.6))
+plot(cmp$corte, cmp$seismic_us,
+  type = "b", pch = 16, lwd = 2, col = "firebrick", log = "y",
+  ylim = range(c(cmp$seismic_us, cmp$pyanns_us, cmp$seismic_artigo_us, cmp$pyanns_artigo_us)),
+  xlab = "Acurácia (recall@10, %)", ylab = expression("Latência (" * mu * "s por consulta, escala log)")
+)
+lines(cmp$corte, cmp$pyanns_us, type = "b", pch = 15, lwd = 2, col = "navy")
+lines(cmp$corte, cmp$seismic_artigo_us, type = "b", pch = 1, lty = 2, col = "firebrick")
+lines(cmp$corte, cmp$pyanns_artigo_us, type = "b", pch = 0, lty = 2, col = "navy")
+legend("topleft",
+  bty = "n", cex = 0.9,
+  legend = c(
+    "Seismic (reprodução)", "PyANN (reprodução)", "Seismic (artigo, referência)",
+    "PyANN (artigo, referência)"
+  ),
+  col = c("firebrick", "navy", "firebrick", "navy"), pch = c(16, 15, 1, 0), lty = c(1, 1, 2, 2),
+  lwd = c(2, 2, 1, 1)
+)
+invisible(dev.off())
+```
+
+![Latência por corte de acurácia](figuras/latencia_pyanns_seismic.png)
+
+## 2. Seismic contra o artigo
+
+```{r artigo}
+tabela(comp[, c("acuracia", "artigo_us", "reproducao_us", "diferenca_us", "razao", "recall", "heap_factor", "query_cut")],
+  col.names = c(
+    "Acurácia (%)", "Artigo (µs)", "Reprodução (µs)", "Diferença (µs)", "Razão", "Recall obtido (%)",
+    "`heap_factor`", "`query_cut`"
+  )
 )
 ```
 
 A reprodução ficou mais lenta que o artigo em `r sum(comp$razao > 1)` de `r nrow(comp)` cortes. A razão
-reprodução/artigo vai de `r min(comp$razao)` a `r max(comp$razao)`, com média `r round(mean(comp$razao), 2)`.
+reprodução/artigo vai de `r um(min(comp$razao))` a `r um(max(comp$razao))`, com média `r um(mean(comp$razao))`.
 
-## Contexto: PyANN, o melhor baseline do artigo
+## 3. Qualidade do ranqueamento: MRR@10 e nDCG@10
 
-```{r pyann}
-ctx <- merge(comp[, c("acuracia", "artigo_us", "reproducao_us")], pyann, by = "acuracia")
-knitr::kable(ctx, col.names = c("Acurácia (%)", "SEISMIC artigo (µs)", "SEISMIC reprodução (µs)", "PyANN artigo (µs)"))
+MRR@10 e nDCG@10 usam os `qrels` de teste do BEIR NQ. O Seismic entra na configuração que deu a menor latência de cada
+corte. O PyANN entra com o mesmo `ef_s` da Seção 1, numa nova passagem de busca (por isso a latência difere um pouco da
+Seção 1). O PyANN devolve os 10 candidatos sem ordem de pontuação; eles foram reordenados pelo produto interno exato,
+fora da medição de tempo. O artigo não reporta MRR@10 nem nDCG@10 para o NQ, então não há valor de referência. A linha
+"Exato" é o teto: o `top-10` exato do gabarito.
+
+```{r qualidade}
+q <- data.frame(qual$corte, qual$seis_mrr, qual$pya_mrr, qual$seis_ndcg, qual$pya_ndcg, qual$seis_rec, qual$pya_rec)
+q[] <- lapply(q, function(x) format(x, decimal.mark = ",", trim = TRUE))
+q <- rbind(q, c("Exato", q4(exato$mrr10), "-", q4(exato$ndcg10), "-", "-", "-"))
+knitr::kable(q,
+  align = "r", row.names = FALSE,
+  col.names = c(
+    "Acurácia (%)", "MRR@10 Seismic", "MRR@10 PyANN", "nDCG@10 Seismic", "nDCG@10 PyANN",
+    "Recall Seismic (%)", "Recall PyANN (%)"
+  )
+)
 ```
 
-## Gráfico
+A diferença de MRR@10 (Seismic menos PyANN) vai de `r q4(min(qual$seis_mrr - qual$pya_mrr))` a
+`r q4(max(qual$seis_mrr - qual$pya_mrr))`, e a de nDCG@10 de `r q4(min(qual$seis_ndcg - qual$pya_ndcg))` a
+`r q4(max(qual$seis_ndcg - qual$pya_ndcg))`. Os dois métodos ficam abaixo do teto de
+MRR@10 `r q4(exato$mrr10)` e nDCG@10 `r q4(exato$ndcg10)`.
 
-```{r grafico}
-png("comparacao_nq_splade.png", width = 900, height = 520)
-plot(seismic$acuracia, seismic$artigo_us, type = "b", pch = 16, col = "steelblue", log = "y",
-     ylim = range(c(comp$artigo_us, comp$reproducao_us, pyann$pyann_artigo_us)),
-     xlab = "Acurácia (recall@10, %)", ylab = "Latência (µs/consulta, escala log)",
-     main = "SEISMIC no NQ-Splade: artigo x reprodução")
-lines(comp$acuracia, comp$reproducao_us, type = "b", pch = 17, col = "firebrick")
-lines(pyann$acuracia, pyann$pyann_artigo_us, type = "b", pch = 1, lty = 2, col = "gray50")
-legend("topleft", legend = c("SEISMIC (artigo)", "SEISMIC (reprodução)", "PyANN (artigo)"),
-       col = c("steelblue", "firebrick", "gray50"), pch = c(16, 17, 1), lty = c(1, 1, 2))
+```{r grafico-qualidade}
+png("figuras/mrr_ndcg_pyanns_seismic.png", width = 1800, height = 800, res = 200)
+par(mfrow = c(1, 2), mar = c(4.2, 4.6, 1.4, 0.6))
+for (m in c("mrr", "ndcg")) {
+  s <- qual[[paste0("seis_", m)]]
+  p <- qual[[paste0("pya_", m)]]
+  teto <- if (m == "mrr") exato$mrr10 else exato$ndcg10
+  plot(qual$corte, s,
+    type = "b", pch = 16, lwd = 2, col = "firebrick", ylim = range(c(s, p, teto)),
+    xlab = "Acurácia (recall@10, %)", ylab = ifelse(m == "mrr", "MRR@10", "nDCG@10")
+  )
+  lines(qual$corte, p, type = "b", pch = 15, lwd = 2, col = "navy")
+  abline(h = teto, lty = 3, col = "gray40")
+  if (m == "mrr") {
+    legend("bottomright",
+      bty = "n", cex = 0.85, legend = c("Seismic", "PyANN", "Exato (teto)"),
+      col = c("firebrick", "navy", "gray40"), pch = c(16, 15, NA), lty = c(1, 1, 3), lwd = c(2, 2, 1)
+    )
+  }
+}
 invisible(dev.off())
 ```
 
-![Latência por corte de acurácia](comparacao_nq_splade.png)
+![MRR@10 e nDCG@10 por corte de acurácia](figuras/mrr_ndcg_pyanns_seismic.png)
+
+## 4. Custo de construção e de execução
+
+```{r custos}
+fmt_ram <- function(x) paste(format(round(x, 1), decimal.mark = ","), "GiB")
+ct <- data.frame(
+  Etapa = etapas$nome, Atual = sapply(custo[, "tempo"], formata),
+  Anterior = sapply(custo_ant$s, function(s) if (is.na(s)) "-" else formata(s)),
+  `Pico de RAM atual` = sapply(custo[, "ram"], fmt_ram), check.names = FALSE
+)
+if (!is.na(pya_custo["build"])) {
+  ct <- rbind(ct, data.frame(
+    Etapa = "Construção do grafo (PyANN, `M = 32`, `ef_c = 1000`)",
+    Atual = formata(pya_custo["build"]), Anterior = "-",
+    `Pico de RAM atual` = fmt_ram(pya_custo["ram"]), check.names = FALSE
+  ))
+}
+knitr::kable(ct, row.names = FALSE)
+```
+
+"Anterior" é a rodada de Seismic anterior à atual, com outro índice (o K-means da construção não tem semente fixa).
+Os tempos do Seismic vêm de `logs/` e os do PyANN, de `logs/pyanns_R32_L1000_busca.log`.
+
+## 5. Rodada atual contra a anterior (Seismic)
+
+```{r rodadas}
+r5 <- data.frame(
+  nosso$acuracia, sis_art$artigo_us, anterior$latencia_us, nosso$latencia_us,
+  round(nosso$latencia_us / anterior$latencia_us, 2),
+  sprintf("(%s, %d)", format(anterior$heap_factor, nsmall = 1), anterior$query_cut),
+  sprintf("(%s, %d)", format(nosso$heap_factor, nsmall = 1), nosso$query_cut),
+  round(anterior$latencia_us / sis_art$artigo_us, 2), round(nosso$latencia_us / sis_art$artigo_us, 2)
+)
+tabela(r5, col.names = c(
+  "Corte", "Artigo (µs)", "Anterior (µs)", "Atual (µs)", "Atual / anterior",
+  "Par anterior (`hf`, `qc`)", "Par atual (`hf`, `qc`)", "Anterior / artigo", "Atual / artigo"
+))
+```
+
+Entre as duas rodadas a latência atual ficou entre `r um(min(r5[[5]]))` e `r um(max(r5[[5]]))` da anterior. A
+comparação de recall da grade inteira e dos SHA-256 dos artefatos só existia para a rodada anterior e não é
+regenerável deste diretório; ela continua no histórico do Git (`resultados/comparacao_rodadas.md`, *commit* `627af38`).
+
+```{r pyanns-anterior, results="asis"}
+ant_busca <- file.path(D, sprintf("pyanns_R%d_L%d_busca_anterior.tsv", M, L))
+ant <- if (file.exists(ant_busca)) ler(basename(ant_busca))
+if (sufixo == "" && !is.null(ant) && !identical(ant, pya_busca)) {
+  ant_corte <- do.call(rbind, lapply(cortes, function(c) cbind(corte = c, melhor(ant, c))))
+  cat("\n## 6. PyANN: execução atual contra a anterior\n\n")
+  cat(
+    "Mesmo *commit*, mesmos parâmetros (`M = 32`, `ef_c = 1000`); o grafo foi reconstruído, e os `ef_s` escolhidos",
+    "podem mudar.\n\n"
+  )
+  v <- data.frame(
+    cmp$corte, ant_corte$us, cmp$pyanns_us, round(cmp$pyanns_us / ant_corte$us, 2), ant_corte$ef,
+    cmp$ef, ant_corte$recall, cmp$pyanns_recall
+  )
+  print(tabela(v, col.names = c(
+    "Acurácia (%)", "Anterior (µs)", "Atual (µs)", "Atual / anterior",
+    "`ef_s` anterior", "`ef_s` atual", "Recall anterior (%)", "Recall atual (%)"
+  )))
+  cat("\n\nRazão atual/anterior entre", um(min(v[[4]])), "e", um(max(v[[4]])), ".\n")
+}
+```

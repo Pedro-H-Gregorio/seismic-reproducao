@@ -23,11 +23,6 @@ mesma metodologia e as consultas disponibilizadas pelos autores? Conseguimos um 
   valor: o código trunca cada lista em `3.500 × 1,5 = 5.250` entradas. A reprodução usa os parâmetros do README, que
   equivalem aos do artigo.
 
-**Resposta:** em parte. A curva tem a mesma forma e a latência fica abaixo de `1 ms` nos oito cortes, mas é `1,18×` a
-`1,33×` maior que a do artigo (média `1,23×`). A causa não foi isolada. As ameaças à validade (interna, externa, de
-construto e de conclusão) estão em
-[Diferenças da reprodução](./docs/DIFERENCAS-REPRODUCAO.md#amea%C3%A7as-%C3%A0-validade).
-
 ## Tabela de Conteúdos
 
 - [Pergunta de Pesquisa](#pergunta-de-pesquisa)
@@ -38,8 +33,10 @@ construto e de conclusão) estão em
   - [1. Clonar o Repositório e Sincronizar o Submódulo](#1-clonar-o-reposit%C3%B3rio-e-sincronizar-o-subm%C3%B3dulo)
   - [2. Instalar as Dependências Python com `uv`](#2-instalar-as-depend%C3%AAncias-python-com-uv)
   - [3. Baixar os Dados do Conjunto `NQ-Splade`](#3-baixar-os-dados-do-conjunto-nq-splade)
-  - [4. Executar o Experimento Completo](#4-executar-o-experimento-completo)
-- [Resultados, Planilhas CSV e Comparação em R](#resultados-planilhas-csv-e-compara%C3%A7%C3%A3o-em-r)
+  - [4. Preparar os Dados (obrigatório)](#4-preparar-os-dados-obrigat%C3%B3rio)
+  - [5. Executar o Seismic](#5-executar-o-seismic)
+  - [6. Comparar com o PyANN](#6-comparar-com-o-pyann)
+- [Resultados, Planilhas CSV e Comparação em R](#resultados-dados-coletados-e-compara%C3%A7%C3%A3o-em-r)
 - [Ciência Aberta e Artigo de Reprodução](#ci%C3%AAncia-aberta-e-artigo-de-reprodu%C3%A7%C3%A3o)
 - [Documentação Complementar](#documenta%C3%A7%C3%A3o-complementar)
 - [Referência Bibliográfica](#refer%C3%AAncia-bibliogr%C3%A1fica)
@@ -48,18 +45,32 @@ construto e de conclusão) estão em
 
 - `seismic/`: submódulo Git apontando para o repositório oficial do **Seismic** na *tag* `SIGIR` (*commit*
   `1d57e20b490631ba70b7c3479ae979743acea798`), preservado sem modificações.
-- `adaptador/convert_nq_streaming.py`: adaptador em Python que lê os 34 *shards* (partições) JSON um por vez em
+- `pyanns/`: submódulo Git apontando para o **PyANN** (<https://github.com/hhy3/pyanns>), o melhor *baseline* do artigo,
+  no *commit* `cbb5c8189d280419def6b96bc1f781e0d24b77ff`, sem mudança de algoritmo (só o remendo descrito em
+  [docs/COMPARACAO-PYANNS.md](./docs/COMPARACAO-PYANNS.md)).
+- `adaptador/seismic/convert_nq_streaming.py`: adaptador em Python que lê os 34 *shards* (partições) JSON um por vez em
   *streaming* (leitura sob demanda) para respeitar o limite de RAM sem alterar o submódulo.
-- `executar_experimento.py`: orquestrador único em Python que executa a compilação, conversão, indexação, geração do
-  gabarito exato, busca, varredura em grade, consolidação em CSV e comparação em R.
-- `pyproject.toml`, `uv.lock` e `.python-version`: configuração e trava de dependências Python gerenciadas pelo `uv`.
+- `adaptador/pyanns/`: adaptadores do PyANN (conversão dos `.bin` do Seismic para CSR, busca e MRR@10), o remendo
+  `alteracao_AVX-512.diff` e o instalador `instalar_pyann.sh`.
+- `executar_conversao.py`: preparação dos dados, obrigatória antes de qualquer experimento. Compila o Seismic, converte
+  os documentos e as consultas, gera o gabarito exato, baixa os `qrels` e converte os `.bin` para o formato do PyANN.
+  Rode com `make run-conversao`.
+- `executar_seismic.py`: orquestrador do Seismic em Python que executa a indexação, a busca, a varredura em grade, a
+  consolidação em CSV e a comparação em R. Rode com `make run-seismic`.
+- `executar_mrr.py` e `adaptador/seismic/avaliar_mrr.py`: etapa opcional, depois do experimento principal. Calculam
+  MRR@10 e nDCG@10 das 50 configurações da grade com os julgamentos de relevância do BEIR NQ (baixados por
+  `make run-conversao`) e gravam `resultados/dados-coletados/mrr_grid.tsv` e `mrr_exato.tsv`. O artigo não reporta
+  MRR@10 para o NQ: é uma verificação adicional. Rode com `make run-mrr`.
+- `executar_pyann.py`: orquestrador do PyANN, no mesmo molde do `executar_seismic.py`. Constrói o grafo e grava
+  latência, recall@10, MRR@10 e nDCG@10. Rode com `make run-pyann`.
+- `pyproject.toml`, `uv.lock` e `.python-version`: configuração e trava de dependências Python gerenciadas pelo `uv` (o
+  grupo `pyanns` traz as dependências de compilação do PyANN).
 - `dados/`: pasta local (não versionada no Git) para os arquivos compactados do Hugging Face, os JSONs extraídos, os
-  binários convertidos em `dados/convertidos/data/` e, em `dados/gerados/`, o índice `.index.seismic`, o gabarito e a
-  saída da consulta de exemplo. Os comandos do Seismic rodam com a pasta `seismic/` como diretório atual, pois os
-  scripts originais usam caminhos relativos. Os únicos arquivos temporários que eles criam ali (`temp_*`, `time_file` e
-  `useless_temp_2`, da varredura em grade) são apagados ao fim da execução.
-- `resultados/`: pasta dedicada aos *logs* (`logs/`), planilhas comparativas (`csv/`), relatório em R Markdown
-  (`comparar.Rmd`), o `.md` gerado (`comparacao_nq_splade.md`) e o gráfico (`comparacao_nq_splade.png`).
+  binários convertidos em `dados/convertidos/data/` (e o CSR do PyANN em `dados/convertidos/pyanns/`) e, em
+  `dados/gerados/`, o índice `.index.seismic`, o gabarito, a saída da consulta de exemplo e o grafo do PyANN
+  (`dados/gerados/pyanns/`).
+- `resultados/`: *logs* (`logs/`), dados coletados (`dados-coletados/`), o relatório em R Markdown (`comparar.Rmd`), o
+  `comparar.md` gerado por ele e as figuras (`figuras/`).
 - `docs/`: registros de decisão (`docs/adr/`), análise comparativa e tradução integral do artigo para português.
 - `apresentacao/`: apresentação em PowerPoint da reprodução (`apresentacao-seismic.pptx`).
 - `manuscript/`: artigo de reprodução em LaTeX (`paper/`, formato ACM `acmart`); o modelo oficial fica em
@@ -73,18 +84,14 @@ A dependência central desta reprodução é o próprio código-fonte do **Seism
 artigo:
 
 - **Submódulo Git**: o arquivo `.gitmodules` aponta `seismic/` para `https://github.com/tusKANNy/seismic.git`, fixado no
-  *commit* `1d57e20b490631ba70b7c3479ae979743acea798` (*tag* `SIGIR`). Ao iniciar o experimento,
-  `executar_experimento.py` confere esse *commit* e aborta caso o submódulo esteja em outra revisão.
+  *commit* `1d57e20b490631ba70b7c3479ae979743acea798` (*tag* `SIGIR`). Ao iniciar a preparação dos dados,
+  `executar_conversao.py` confere esse *commit* e aborta caso o submódulo esteja em outra revisão. O submódulo `pyanns/`
+  segue a mesma regra no *commit* `cbb5c8189d280419def6b96bc1f781e0d24b77ff`, conferido por `executar_pyann.py`.
 - **Dependência no `uv`**: o arquivo `pyproject.toml` requer Python `>=3.12,<3.13` e declara `seismic` em
   `[project.dependencies]` e em `[tool.uv.sources]` (`seismic = { path = "seismic", editable = true }`), junto de
   `numpy`, `pandas`, `tqdm` e `tabulate` (usados pelo adaptador e pelos *scripts* de `seismic/scripts/`), todos travados
-  em `uv.lock`.
-- **Metadado estático para manter o submódulo intocado**: o arquivo `seismic/pyproject.toml` da *tag* `SIGIR` não
-  declara `project.version` (o *backend* `maturin 0.14` lê a versão a partir de `Cargo.toml`), o que faz o `uv` rejeitar
-  a compilação direta do pacote. Para registrar e congelar `seismic` no `uv.lock` sem modificar nenhum arquivo do
-  submódulo, `pyproject.toml` declara `[[tool.uv.dependency-metadata]]` para `seismic` (`version = "0.1.0"`). Como o
-  experimento executa os binários Rust compilados em vez da interface Python via `maturin`, os comandos usam
-  `uv sync --no-install-package seismic` e `uv run --no-sync`.
+  em `uv.lock`. O grupo opcional `pyanns` (`uv sync --group pyanns`, via `make install-pyann`) acrescenta `pybind11`,
+  `setuptools`, `wheel`, `packaging` e o `pyanns` compilado de `pyanns/python`.
 
 ### Requisitos de Sistema
 
@@ -95,10 +102,9 @@ artigo:
 - **Relatório em R**: `Rscript` com os pacotes `rmarkdown` e `knitr` e o `pandoc` instalados, **ou** apenas o Docker.
   Sem R na máquina, o relatório roda no contêiner `docker/analysis/Dockerfile` (R `4.1.2` com pacotes de um *snapshot*
   datado do CRAN).
-- **Memória e disco**: máquina com ao menos `32 GB` de RAM nominais (`31 GiB` úteis no sistema; pico medido na
-  construção do índice de `14,05 GiB` / `14.736.396 kB`) e cerca de `40 GiB` (`~42 GB`) livres em disco para dados
-  brutos (`4,94 GiB` / `5,30 GB`), extraídos (`22,83 GiB` / `24,52 GB`), convertidos (`5,67 GiB` / `6,08 GB`, com
-  `doc_ids.npy`) e índice (`5,57 GiB` / `5,98 GB`).
+- **Memória e disco**: Máquina com 16GB de RAM livre para poder executar o experimento e cerca de `42 GiB` livres em
+  disco para dados brutos (`4,94 GiB` / `5,30 GB`), extraídos (`22,83 GiB` / `24,52 GB`), convertidos (`5,67 GiB` /
+  `6,08 GB`, com `doc_ids.npy`) e índice (`5,57 GiB` / `5,98 GB`).
 
 ## Como Reproduzir o Experimento
 
@@ -118,16 +124,18 @@ Em um clone já existente sem submódulos inicializados, sincronize e confira o 
 ```bash
 git submodule update --init --recursive
 git -C seismic rev-parse HEAD
+git -C pyanns rev-parse HEAD
 ```
 
-A saída esperada para o *hash* do submódulo é `1d57e20b490631ba70b7c3479ae979743acea798`.
+A saída esperada é `1d57e20b490631ba70b7c3479ae979743acea798` (`seismic/`) e `cbb5c8189d280419def6b96bc1f781e0d24b77ff`
+(`pyanns/`).
 
 ### 2. Instalar as Dependências Python com `uv`
 
 Crie o ambiente `.venv` na raiz do repositório instalando as dependências travadas em `uv.lock`:
 
 ```bash
-uv sync --no-install-package seismic
+make install  
 ```
 
 ### 3. Baixar os Dados do Conjunto `NQ-Splade`
@@ -140,65 +148,107 @@ wget "https://huggingface.co/datasets/tuskanny/seismic-nq-splade/resolve/main/do
 wget "https://huggingface.co/datasets/tuskanny/seismic-nq-splade/resolve/main/queries.tar.gz?download=true" -O dados/queries.tar.gz
 ```
 
-O *script* de execução extrai `documents.tar.gz` e `queries.tar.gz` automaticamente na primeira execução caso
+O passo 4 (`make run-conversao`) extrai `documents.tar.gz` e `queries.tar.gz` automaticamente na primeira execução caso
 `dados/documents/` e `dados/queries/` ainda não existam.
 
-### 4. Executar o Experimento Completo
+### 4. Preparar os Dados (obrigatório)
 
-Inicie todas as etapas por meio do orquestrador em Python:
+Antes de qualquer experimento, converta os dados. Este passo é o mesmo para o Seismic e para o PyANN e produz os
+arquivos que os dois leem, de modo que ambos comparam os mesmos vetores e o mesmo gabarito:
 
 ```bash
-uv run --no-sync python executar_experimento.py
+make run-conversao
 ```
 
-Para refazer também a conversão binária quando `dados/convertidos/data/documents.bin` já existir em disco, adicione a
-opção `--forcar-conversao`:
+Para refazer tudo mesmo que os arquivos já existam, use `RESTART=1` (o `make` não aceita `--restart` como argumento; o
+executável aceita):
 
 ```bash
-uv run --no-sync python executar_experimento.py --forcar-conversao
+make run-conversao RESTART=1  
+```
+
+Cada etapa grava seu *log* em `resultados/logs/` e é pulada quando o resultado já existe:
+
+1. **Compilação (`01_compilacao.log`)**: compila os binários Rust originais em `seismic/` com
+   `RUSTFLAGS="-C target-cpu=native" cargo build --release`. Valida antes o *commit*
+   `1d57e20b490631ba70b7c3479ae979743acea798`.
+2. **Conversão em *streaming* (`02_conversao.log`)**: executa `adaptador/seismic/convert_nq_streaming.py` sobre
+   `dados/documents/` e `dados/queries/queries.test.json`, gerando os binários em `dados/convertidos/data/`.
+3. **Gabarito exato (`04_groundtruth.log`)**: gera os 10 melhores documentos exatos (*top-10*) por consulta usando o
+   binário `generate_groundtrouth` (grafia presente no *commit* `1d57e20`).
+4. **Julgamentos de relevância**: baixa os `qrels` de teste do BEIR NQ para `dados/qrels/nq_test.tsv`.
+5. **CSR do PyANN (`pyanns_conversao_*.log`)**: converte `documents.bin` e `queries.bin` para o formato CSR em
+   `dados/convertidos/pyanns/`.
+
+### 5. Executar o Seismic
+
+Com os dados prontos, inicie as etapas do experimento:
+
+```bash
+make run-seismic
+```
+
+Para reconstruir o índice mesmo que ele já exista em `dados/gerados/`, use `RESTART=1`:
+
+```bash
+make run-seismic RESTART=1
 ```
 
 O executor segue as configurações do `seismic/README.md` para `NQ-Splade` e grava o andamento em `resultados/logs/`:
 
 1. **Ambiente e submódulo (`00_ambiente.log`)**: valida o *commit* `1d57e20b490631ba70b7c3479ae979743acea798` e registra
    CPU, memória, *kernel*, Python e Rust.
-2. **Compilação (`01_compilacao.log`)**: compila os binários Rust originais em `seismic/` com
-   `RUSTFLAGS="-C target-cpu=native" cargo build --release`.
-3. **Conversão em *streaming* (`02_conversao.log`)**: executa `adaptador/convert_nq_streaming.py` sobre
-   `dados/documents/` e `dados/queries/queries.test.json`, gerando os binários em `dados/convertidos/data/`.
-4. **Construção do índice (`03_indice.log`)**: executa `build_inverted_index` com `--n-postings 3500`,
+2. **Construção do índice (`03_indice.log`)**: executa `build_inverted_index` com `--n-postings 3500`,
    `--centroid-fraction 0.15` e `--summary-energy 0.5`.
-5. **Gabarito exato (`04_groundtruth.log`)**: gera os 10 melhores documentos exatos (*top-10*) por consulta usando o
-   binário `generate_groundtrouth` (grafia presente no *commit* `1d57e20`).
-6. **Consulta de exemplo e *recall* (`05_consulta.log` e `05_recall.log`)**: executa `perf_inverted_index` com
+3. **Consulta de exemplo e *recall* (`05_consulta.log` e `05_recall.log`)**: executa `perf_inverted_index` com
    `--query-cut 5 --heap-factor 0.7` e calcula a revocação via `seismic/scripts/accuracy.py`.
-7. **Varredura em grade (`06_grid_search.log`)**: executa `seismic/scripts/grid_search_only_accuracy.sh` sobre as 50
-   combinações de `query_cut` (`1` a `10`) e `heap_factor` (`0.6` a `1.0`), gravando `resultados/csv/grid_search.tsv`.
-8. **Extração das melhores configurações (`07_extract_results.log`)**: roda `seismic/scripts/extract_results.py` e
-   consolida `resultados/csv/reproducao_nq_splade.csv` para os cortes de acurácia de 90% a 97%.
-9. **Relatório em R Markdown (`08_comparacao_R.log`)**: renderiza `resultados/comparar.Rmd` em
-   `resultados/comparacao_nq_splade.md` para confrontar os números locais com a Tabela 1 do artigo original. Sem
-   `Rscript` e com Docker, o *runner* usa `make relatorio-container`.
+4. **Varredura em grade (`06_grid_search.log`)**: executa `seismic/scripts/grid_search_only_accuracy.sh` sobre as 50
+   combinações de `query_cut` (`1` a `10`) e `heap_factor` (`0.6` a `1.0`), gravando
+   `resultados/dados-coletados/grid_search.tsv`.
+5. **Extração das melhores configurações (`07_extract_results.log`)**: roda `seismic/scripts/extract_results.py` e
+   consolida `resultados/dados-coletados/reproducao_nq_splade.csv` para os cortes de acurácia de 90% a 97%.
+6. **Relatório em R Markdown (`08_comparacao_R.log`)**: renderiza `resultados/comparar.Rmd` em `resultados/comparar.md`
+   para confrontar os números locais com a Tabela 1 do artigo original e com o PyANN. Sem `Rscript` e com Docker, o
+   *runner* usa `make relatorio-container`.
 
-## Resultados, Planilhas CSV e Comparação em R
+Depois, `make run-mrr` calcula MRR@10 e nDCG@10 das 50 configurações.
+
+### 6. Comparar com o PyANN
+
+Depois do passo 4 (`make run-conversao`), instale e execute o PyANN no mesmo *commit* da reprodução. Ele não depende de
+`make run-seismic`, e sim dos dados preparados no passo 4 (cerca de 1 h 15 min, dos quais cerca de 1 h para construir o
+grafo):
+
+```bash
+make install-pyann  
+make run-pyann       
+make relatorio 
+```
+
+`make run-pyann RESTART=1` constrói outro grafo (o resultado anterior vira `*_anterior.tsv`). Ordem: `make install`
+antes de `make install-pyann`, pois o primeiro remove os pacotes do grupo `pyanns.
+## Resultados, Dados Coletados e Comparação em R
 
 Todos os artefatos de saída e comparação ficam centralizados em `resultados/`:
 
 | Caminho | Conteúdo |
 | -- | -- |
 | `resultados/logs/00_ambiente.log` a `08_comparacao_R.log` | Registros completos de cada etapa, com tempo e pico de RAM via `/usr/bin/time -v`. |
-| `resultados/csv/artigo_nq_splade.csv` | Latências médias em `µs` por consulta da Tabela 1 do artigo para `NQ-Splade` (`SEISMIC`, `IOQP`, `SparseIVF`, `GrassRMA` e `PyANN`), nos cortes de 90% a 97%. |
-| `resultados/csv/grid_search.tsv` | Saída bruta das 50 configurações medidas na varredura em grade local (`heap_factor`, `query_cut`, `time`, `recall`). |
-| `resultados/csv/reproducao_nq_splade.csv` | Menor latência local obtida para cada corte de acurácia de 90% a 97% (`recall > corte`, mesmo critério de `extract_results.py`). |
-| `resultados/csv/comparacao_seismic.csv` | Tabela consolidada gerada pelo R comparando artigo e reprodução (`artigo_us`, `reproducao_us`, `diferenca_us`, `razao`, `recall`, `heap_factor` e `query_cut`). |
-| `resultados/comparar.Rmd` | Relatório em R Markdown que lê `artigo_nq_splade.csv` e `reproducao_nq_splade.csv`, grava `comparacao_seismic.csv` e gera o `.md` e o gráfico. |
-| `resultados/comparacao_nq_splade.md` | Relatório gerado pelo `comparar.Rmd`: tabelas artigo x reprodução, razões de latência, contexto do `PyANN` e o gráfico. |
-| `resultados/comparacao_nq_splade.png` | Gráfico em escala logarítmica comparando as curvas de latência por corte de acurácia entre artigo (`SEISMIC` e `PyANN`) e reprodução. |
+| `resultados/dados-coletados/artigo_nq_splade.csv` | Latências médias em `µs` por consulta da Tabela 1 do artigo para `NQ-Splade` (`SEISMIC`, `IOQP`, `SparseIVF`, `GrassRMA` e `PyANN`), nos cortes de 90% a 97%. |
+| `resultados/dados-coletados/grid_search.tsv` | Saída bruta das 50 configurações medidas na varredura em grade local (`heap_factor`, `query_cut`, `time`, `recall`). |
+| `resultados/dados-coletados/reproducao_nq_splade.csv` | Menor latência local obtida para cada corte de acurácia de 90% a 97% (`recall > corte`, mesmo critério de `extract_results.py`). |
+| `resultados/dados-coletados/mrr_grid.tsv`, `mrr_exato.tsv` | MRR@10 e nDCG@10 das 50 configurações do Seismic e do `top-10` exato (`make run-mrr`). |
+| `resultados/dados-coletados/pyanns_R32_L1000_{busca,mrr}.tsv` | Varredura de `ef_s` do PyANN: latência, recall@10, MRR@10 e nDCG@10 (`make run-pyann`). |
+| `resultados/dados-coletados/*_anterior.*` | Rodadas anteriores (Seismic e PyANN), guardadas para a comparação atual x anterior. |
+| `resultados/dados-coletados/comparacao_*.csv` | Tabelas derivadas, gravadas pelo `comparar.Rmd` (artigo x reprodução, Seismic x PyANN e qualidade do ranqueamento). |
+| `resultados/comparar.Rmd` | **Único gerador** de tabelas, gráficos e do `.md`: lê `dados-coletados/` e `logs/`. |
+| `resultados/comparar.md` | Relatório gerado: Seismic x PyANN, Seismic x artigo, MRR@10 e nDCG@10, custos e rodadas. |
+| `resultados/figuras/` | Gráficos gerados pelo `comparar.Rmd` (latência por acurácia; MRR@10 e nDCG@10). A figura de latência entra no artigo. |
 
 Para regerar apenas o relatório em R após uma rodada já concluída, utilize o comando abaixo na raiz do repositório:
 
 ```bash
-Rscript -e 'rmarkdown::render("resultados/comparar.Rmd", output_file="comparacao_nq_splade.md")'
+make relatorio
 ```
 
 Sem R na máquina, o mesmo relatório sai do contêiner (só Docker; a primeira execução baixa a imagem e leva cerca de 1
@@ -216,8 +266,12 @@ citação nos arquivos da raiz. Os comandos recorrentes ficam no `Makefile`:
 
 | Comando | O que faz |
 | -- | -- |
-| `make install` | Baixa o submódulo e sincroniza as dependências com o `uv`. |
-| `make experimento` | Executa o experimento completo. |
+| `make install` | Baixa os submódulos (`seismic/` e `pyanns/`) e sincroniza as dependências com o `uv`. |
+| `make run-conversao` | Prepara os dados (obrigatório antes dos experimentos): compilação, conversão, gabarito exato, `qrels` e CSR (`RESTART=1` refaz tudo). |
+| `make run-seismic` | Executa o experimento do Seismic: índice, consultas e grade (`RESTART=1` refaz o índice). |
+| `make run-mrr` | Calcula MRR@10 e nDCG@10 das 50 configurações do Seismic. |
+| `make install-pyann` | Aplica o remendo e compila o PyANN no ambiente do `uv` (depois de `make install`). |
+| `make run-pyann` | Executa o PyANN (`RESTART=1` reconstrói o grafo). |
 | `make relatorio` | Renderiza `resultados/comparar.Rmd` em Markdown. |
 | `make relatorio-container` | Mesmo relatório, no Docker, sem R na máquina. |
 | `make check` | Roda as verificações do `pre-commit` (formatação). |
@@ -230,8 +284,11 @@ O artigo de reprodução é escrito em `manuscript/paper/`. As instruções para
 ## Documentação Complementar
 
 - [ADR 0001: Conversão em Streaming para o Conjunto NQ-Splade](./docs/adr/0001-conversao-em-streaming.md): decisão
-  arquitetural que justifica o adaptador externo `adaptador/convert_nq_streaming.py` frente ao estouro de memória do
-  conversor original nos 34 *shards*.
+  arquitetural que justifica o adaptador externo `adaptador/seismic/convert_nq_streaming.py` frente ao estouro de
+  memória do conversor original nos 34 *shards*.
+- [ADR 0002: PyANN como Submódulo, com Adaptador e Remendo Mínimo](./docs/adr/0002-pyanns-como-submodulo-com-adaptador.md):
+  decisão arquitetural da comparação com o PyANN.
+- [Comparação com o PyANN](./docs/COMPARACAO-PYANNS.md): instalação, execução, remendo, medição e limitações.
 - [Diferenças da reprodução](./docs/DIFERENCAS-REPRODUCAO.md): comparação com o artigo original, avaliação de
   desempenho, ameaças à validade e inconsistências entre o README do Seismic e o artigo.
 - [Tradução do Artigo Original (SEISMIC, SIGIR 2024)](./docs/TRADUCAO-ARTIGO-SEISMIC.md): tradução completa para

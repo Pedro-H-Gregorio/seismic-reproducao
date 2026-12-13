@@ -28,18 +28,18 @@ alternativas foram avaliadas:
    a regra de preservação integral do repositório original na revisão `1d57e20b490631ba70b7c3479ae979743acea798`.
 2. **Habilitar *swap* em disco ou trocar de máquina**: gera contenção severa de leitura e escrita e impede a reprodução
    no ambiente disponível de `31 GiB` de RAM úteis (`32 GB` nominais).
-3. **Criar um adaptador externo em *streaming* (`adaptador/convert_nq_streaming.py`)**: importa o módulo original em
-   tempo de execução, reaproveita o escritor binário e o leitor de consultas originais e substitui apenas a carga de
-   documentos por leitura sob demanda de um *shard* por vez.
+3. **Criar um adaptador externo em *streaming* (`adaptador/seismic/convert_nq_streaming.py`)**: importa o módulo
+   original em tempo de execução, reaproveita o escritor binário e o leitor de consultas originais e substitui apenas a
+   carga de documentos por leitura sob demanda de um *shard* por vez.
 
 O critério de seleção adotado foi preservar o submódulo `seismic/` sem modificações, gerar saída binária idêntica à do
 conversor original e manter o consumo de RAM abaixo de `20 GiB` sem *swap*.
 
 ## Decisão
 
-O projeto adota o adaptador externo `adaptador/convert_nq_streaming.py` como etapa de conversão do conjunto `NQ-Splade`
-para o formato binário interno do **Seismic**. A solução não altera nenhum arquivo dentro de `seismic/` e realiza o
-processamento nas etapas descritas a seguir:
+O projeto adota o adaptador externo `adaptador/seismic/convert_nq_streaming.py` como etapa de conversão do conjunto
+`NQ-Splade` para o formato binário interno do **Seismic**. A solução não altera nenhum arquivo dentro de `seismic/` e
+realiza o processamento nas etapas descritas a seguir:
 
 - **Importação sem *bytecode***: carrega `seismic/scripts/convert_json_to_inner_format.py` por meio de
   `importlib.util.spec_from_file_location` com `sys.dont_write_bytecode = True`, impedindo a criação de `__pycache__/`
@@ -87,9 +87,9 @@ Optou-se por não reimplementar o serializador binário nem editar o submódulo 
   `5 min 24,97 s` (`5:24.97`), com pico de `~3,78 GiB` (`3.962.996 kB`, ou `4,06 GB` decimais), `0` trocas de *swap* e
   código de saída `0`. Os arquivos gerados em `dados/convertidos/data/` somam `3.305.812.440` bytes (`documents.bin`),
   `1.413.660` bytes (`queries.bin`), `2.777.405.276` bytes (`doc_ids.npy`) e `110.592` bytes (`queries_ids.npy`). A
-  conversão foi executada duas vezes por inteiro (`--forcar-conversao`) e os quatro arquivos saíram com SHA-256
-  idênticos nas duas execuções (a anterior está em `resultados-v1/`). Uma execução ainda mais antiga, relatada em
-  `5 min 52 s`, não está preservada nos *logs* (não verificada).
+  conversão foi executada duas vezes por inteiro (`--forcar-conversao`, hoje `--restart` de `make run-conversao`) e os
+  quatro arquivos saíram com SHA-256 idênticos nas duas execuções (a anterior está em `resultados-v1/`). Uma execução
+  ainda mais antiga, relatada em `5 min 52 s`, não está preservada nos *logs* (não verificada).
 - **Submódulo `seismic/` intacto**: nenhum arquivo rastreado ou arquivo compilado de Python é criado dentro do
   repositório original.
 - **Equivalência binária**: uma verificação anterior à reestruturação sobre os 2 primeiros *shards* (via
@@ -103,7 +103,7 @@ Optou-se por não reimplementar o serializador binário nem editar o submódulo 
   custo de leitura sequencial para contabilizar os identificadores antes de serializar os vetores.
 - **Acoplamento às funções internas do módulo original**: alterações futuras na assinatura de
   `write_sparse_vectors_to_binary_file` ou `convert_queries_from_nq` quebrariam a importação dinâmica em
-  `adaptador/convert_nq_streaming.py`.
+  `adaptador/seismic/convert_nq_streaming.py`.
 - **Cobertura restrita ao formato `nq`**: o adaptador trata apenas a estrutura JSON com chave `vectors` usada pelo
   `NQ-Splade` e não resolve a carga em memória do modo `msmarco` (`.jsonl`).
 

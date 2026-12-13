@@ -1,20 +1,38 @@
 LATEX_MAIN ?= manuscript/paper/main.tex
 IMAGEM_R ?= seismic-reproducao-r:local
-RENDER_R = rmarkdown::render("resultados/comparar.Rmd", output_file="comparacao_nq_splade.md")
+RENDER_R = rmarkdown::render("resultados/comparar.Rmd")
+RESTART ?=
+FLAG_RESTART = $(if $(RESTART),--restart,)
+PYANN_M ?= 32
+PYANN_EFC ?= 1000
 
-.PHONY: install experimento relatorio relatorio-container check latex latex-wrap latex-check-wrap latex-lint
+.PHONY: install install-pyann run-conversao run-seismic run-mrr run-pyann relatorio relatorio-container check latex latex-wrap latex-check-wrap latex-lint
 
 install:
-	git submodule update --init
+	git submodule update --init seismic pyanns
 	uv sync --no-install-package seismic
 
-experimento:
-	uv run --no-sync python executar_experimento.py
+install-pyann:
+	bash adaptador/pyanns/instalar_pyann.sh
+
+
+run-conversao:
+	uv run --no-sync python executar_conversao.py $(FLAG_RESTART)
+
+run-seismic:
+	uv run --no-sync python executar_seismic.py $(FLAG_RESTART)
+
+run-mrr:
+	uv run --no-sync python executar_mrr.py
+
+run-pyann:
+	uv run --no-sync python executar_pyann.py --M $(PYANN_M) --ef-construcao $(PYANN_EFC) $(FLAG_RESTART)
+
 
 relatorio:
 	Rscript -e '$(RENDER_R)'
 
-# Mesmo relatório, sem R na máquina: só Docker.
+
 relatorio-container:
 	docker build --quiet --tag $(IMAGEM_R) docker/analysis
 	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
