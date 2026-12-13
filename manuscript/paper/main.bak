@@ -1,0 +1,382 @@
+\documentclass[sigconf]{acmart}
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{acmlicensed}
+\copyrightyear{2026}
+\acmYear{2026}
+\acmDOI{XXXXXXX.XXXXXXX}
+\acmConference[Conference acronym 'XX]{Conferência}{2026}{Campina Grande, PB}
+\acmISBN{978-1-4503-XXXX-X/2026/06}
+\usepackage[portuguese]{babel}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\emergencystretch=2em
+\newcommand{\pendente}[1]{\textbf{\textcolor{red}{[PENDENTE: #1]}}}
+\makeatletter
+\newcommand{\questao}[2]{\phantomsection\begingroup\def\@currentlabel{#1}\label{#2}\textbf{#1}\endgroup}
+\makeatother
+\begin{document}
+
+\title{Reprodução do Seismic: Recuperação Aproximada sobre Representações Esparsas Aprendidas no Conjunto NQ-Splade}
+
+\author{Pedro Henrique Silva da Costa Gregório}
+\affiliation{%
+	\institution{Universidade Federal de Campina Grande (UFCG)}
+	\city{Campina Grande}
+	\state{PB}
+	\country{Brasil}
+}
+\email{pedro.gregorio@copin.ufcg.edu.br}
+
+\renewcommand{\shortauthors}{Gregório}
+
+\begin{abstract}
+
+	As representações esparsas aprendidas codificam textos em vetores cujas coordenadas correspondem a termos do
+	vocabulário. Embora essas representações apoiem modelos de relevância, suas características dificultam a aplicação de
+	técnicas tradicionais de busca. Para enfrentar esse problema, Bruch et al.~\cite{bruch2024seismic} propõem o Seismic,
+	que combina índices invertido e direto, organiza documentos em blocos e utiliza resumos para a busca aproximada. Este
+	trabalho reproduz parte da avaliação dos autores e adota a hipótese de que o Seismic apresenta menor latência de
+	consulta que o PyANN nos mesmos cortes de acurácia. Por restrições de recursos, o experimento utiliza apenas o conjunto
+	NQ com SPLADE. Os dois métodos foram executados na mesma máquina, com memória limitada. Os resultados apoiam a hipótese
+	no cenário avaliado: o Seismic apresentou menor latência em todos os cortes analisados. A avaliação também utilizou
+	MRR@10 e nDCG@10 para examinar a qualidade do ranqueamento.
+
+\end{abstract}
+
+\begin{CCSXML}
+	<ccs2012>
+	<concept>
+	<concept_id>10002951.10003317.10003338</concept_id>
+	<concept_desc>Information systems~Retrieval models and ranking</concept_desc>
+	<concept_significance>500</concept_significance>
+	</concept>
+	</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Information systems~Retrieval models and ranking}
+
+\keywords{recuperação de informação, representações esparsas aprendidas, busca aproximada, índice invertido, reprodutibilidade}
+
+\maketitle
+
+\section{Introdução}
+
+A recuperação de informação neural utiliza modelos de linguagem para representar consultas e documentos como vetores.
+Essas representações permitem comparar textos considerando seu contexto e contribuem para identificar documentos
+relevantes mesmo quando eles usam palavras diferentes das presentes na consulta~\cite{bruch2024seismic}.
+
+Na busca lexical, a comparação se apoia nos termos compartilhados entre a consulta e os documentos. Essa abordagem pode
+falhar quando textos relacionados empregam palavras diferentes, situação conhecida como descasamento de vocabulário
+(\textit{vocabulary mismatch}). A busca semântica procura relações de sentido que não dependem apenas da coincidência
+literal de palavras. A recuperação esparsa aprendida (\textit{learned sparse retrieval}, LSR) combina essas ideias:
+seus vetores associam coordenadas a termos do vocabulário e podem atribuir peso a termos relacionados ao texto, mesmo
+quando eles não aparecem nele. A correspondência entre coordenadas e termos permite empregar estruturas usadas na busca
+lexical, como o índice invertido, enquanto os pesos aprendidos incorporam informações
+contextuais~\cite{bruch2024seismic}.
+
+Segundo Bruch et al.~\cite{bruch2024seismic}, a LSR reúne três propriedades de interesse. Seus modelos são competitivos
+em relação à recuperação densa, com indícios de melhor generalização para outros domínios em alguns casos. A associação
+entre coordenadas e termos facilita a interpretação dos vetores. A estrutura esparsa também permite aproveitar técnicas
+de indexação lexical. Na representação densa, quase todas as coordenadas têm valor diferente de zero; na esparsa, a
+maioria é zero.
+
+O SPLADE é um dos modelos que produzem representações esparsas aprendidas. No estudo original, os autores o aplicam aos
+documentos do conjunto Natural Questions (NQ). Os vetores resultantes têm, em média, 153 coordenadas não nulas por
+documento, entre cerca de 30 mil coordenadas possíveis~\cite{bruch2024seismic}.
+
+A similaridade entre os vetores de uma consulta e de um documento pode ser medida pelo produto interno. Recuperar os
+documentos com as maiores pontuações corresponde à busca por máximo produto interno (\textit{maximum inner product
+	search}, MIPS). Uma busca exata pode exigir o cálculo dessa medida para todos os documentos, o que eleva o custo em
+coleções grandes. Apesar da compatibilidade com índices invertidos, técnicas tradicionais de poda, como WAND e
+MaxScore, podem perder eficiência diante das características das representações esparsas
+aprendidas~\cite{bruch2024seismic}.
+
+Para reduzir a latência da busca por similaridade, Bruch et al.~\cite{bruch2024seismic} propõem o Seismic, um algoritmo
+de busca aproximada que combina um índice invertido e um índice direto (\textit{forward index}). O índice invertido
+organiza documentos em listas e blocos, enquanto o índice direto permite calcular a pontuação dos candidatos
+selecionados. No artigo, os autores comparam o Seismic com cinco métodos de referência (\textit{baselines}): GrassRMA e
+PyANN, baseados em grafos e vencedores da trilha esparsa do BigANN no NeurIPS 2023, além de IOQP, SparseIVF e PISA,
+baseados em índices invertidos.
+
+Com base na avaliação apresentada no artigo~\cite{bruch2024seismic} (Seção~7.2.1), esta reprodução formula a seguinte
+questão principal:
+
+\begin{quote}
+	\questao{QP}{questao:principal}. O Seismic, comparado com os métodos de referência propostos, alcança menor latência
+	de consulta para o mesmo nível de acurácia?
+\end{quote}
+
+O escopo da reprodução é reduzido devido ao custo de hardware. No estudo original, os autores utilizaram duas máquinas
+com capacidades elevadas de processamento e memória. Esta reprodução utiliza o NQ com SPLADE, que contém 2,68 milhões
+de documentos, enquanto o MS MARCO contém 8,8 milhões. A comparação com os métodos de referência limita-se ao PyANN.
+
+Duas questões secundárias complementam o estudo. \questao{QS1}{questao:latencia}: a latência do Seismic na máquina
+utilizada fica próxima da publicada? \questao{QS2}{questao:ranqueamento}: a busca aproximada preserva a qualidade do
+ranqueamento, medida por MRR@10 e nDCG@10? A \ref{questao:ranqueamento} constitui uma verificação adicional, pois o
+artigo mede o MRR@10 apenas no MS MARCO. A contribuição compreende a avaliação independente, a comparação direta entre
+Seismic e PyANN na mesma máquina, o registro das diferenças de ambiente e um adaptador para a conversão incremental dos
+dados.
+
+\section{O Seismic}
+
+O Seismic é um algoritmo ANN de busca aproximada que utiliza índices invertido e direto para recuperar documentos
+representados por vetores esparsos aprendidos. O índice invertido associa cada coordenada a uma lista de documentos.
+Essas listas passam por uma seleção de entradas e são divididas em blocos de documentos com representações próximas.
+Cada bloco recebe um resumo que sintetiza os valores de seus vetores. O índice direto armazena os vetores dos
+documentos para avaliar os candidatos selecionados durante a busca~\cite{bruch2024seismic}.
+
+Ao receber uma consulta, o Seismic percorre listas associadas às coordenadas de maior peso e compara a consulta com os
+resumos dos blocos. Essa comparação orienta o descarte de blocos com menor potencial de contribuir para o resultado.
+Nos blocos selecionados, o algoritmo utiliza o índice direto para calcular a pontuação dos documentos e atualizar os
+melhores candidatos. Como os resumos passam por redução e quantização, a seleção é aproximada e pode deixar de
+recuperar documentos que apareceriam no resultado exato~\cite{bruch2024seismic}.
+
+\section{Metodologia}
+
+A reprodução utiliza o código do Seismic na \textit{tag} SIGIR e os parâmetros de construção recomendados pelos
+autores no artigo e no README do repositório para o NQ. A avaliação mede a latência média por consulta com uma única
+\textit{thread} de busca.
+
+Devido às limitações de hardware, o experimento utiliza o NQ com SPLADE, o menor conjunto considerado pelos autores,
+com 2.680.893 documentos representados por vetores esparsos~\cite{bruch2024seismic}. O artigo informa 7.842 consultas
+de teste, enquanto o arquivo disponibilizado para a reprodução contém 3.452. A origem dessa diferença não foi
+esclarecida.
+
+Na preparação dos dados, o conversor original do Seismic precisou carregar os arquivos de documentos em memória e não
+concluiu a execução na máquina utilizada. Para contornar a limitação, um adaptador externo processa os arquivos
+incrementalmente, em fluxo (\textit{streaming}), e produz os dados binários de entrada do Seismic. Esses mesmos dados
+convertidos também servem de entrada para uma conversão ao formato usado pelo PyANN, de modo que os dois métodos
+trabalhem com os mesmos vetores. Para executar o PyANN na máquina do experimento, uma alteração de compatibilidade
+substitui uma função que exige instruções AVX-512, ausentes no processador utilizado.
+
+Os experimentos foram executados em uma máquina com processador Intel Core i7-13700HX, com 24 \textit{threads}, e
+32~GiB de memória RAM. O Seismic e o PyANN utilizaram os mesmos documentos, consultas e gabarito exato. A reprodução
+construiu um grafo do PyANN com $M = 32$ e $ef_c = 1000$ baseando-se na recomendação do PyANN, uma das dez combinações avaliadas no artigo, pois não se fica
+claro dentro do trabalho quais configurações os autores utilizaram para apresentação dos resultados.
+
+\section{Desenho Experimental}
+
+Para viabilizar a comparação, a reprodução utiliza o PyANN como método de referência. Entre os concorrentes avaliados
+no artigo, ele apresentou a menor latência nos cortes de acurácia do NQ com SPLADE~\cite{bruch2024seismic}. Os valores
+publicados para o Seismic e o PyANN servem como referência.
+
+A avaliação varia os parâmetros de busca dos dois métodos e considera cortes de acurácia de 90\% a 97\%. Em cada
+corte, seleciona-se, para cada método, a configuração de menor latência com acurácia acima do corte. A acurácia
+corresponde à proporção dos 10 vizinhos exatos recuperados pela busca aproximada (\textit{recall@10}), medida em
+relação a um gabarito gerado sobre os mesmos vetores. Para a \ref{questao:ranqueamento}, a avaliação também calcula
+MRR@10 e nDCG@10 com os julgamentos de relevância do BEIR para o NQ. O tempo e o pico de memória das etapas também são
+registrados.
+
+Para responder à \ref{questao:principal}, a análise compara as latências do Seismic e do PyANN medidas na mesma
+máquina em cada margem de acurácia. A resposta é afirmativa no escopo avaliado se o Seismic apresentar menor latência em todos os
+cortes. Para a \ref{questao:latencia}, calcula-se a razão entre a latência local e a publicada do Seismic em cada
+corte. Como o artigo não estabelece uma tolerância para considerar os resultados reproduzidos, a avaliação da
+proximidade entre eles depende de julgamento.
+
+\section{Resultados e Discussão}
+
+Esta seção apresenta e discute os resultados conforme as questões de pesquisa, considerando em que medida a
+reprodução acompanha os resultados do estudo original e os limites dessa comparação.
+
+\subsection{Seismic e PyANN: latência por corte de acurácia}
+\label{sec:latencia}
+
+A Tabela~\ref{tab:latencia} e a Figura~\ref{fig:latencia} comparam as latências do Seismic e do PyANN na reprodução e
+apresentam os valores do artigo como referência~\cite{bruch2024seismic}. Nos oito cortes de acurácia, o Seismic foi de
+4,2 a 6,5 vezes mais rápido que o PyANN; no artigo, a vantagem varia de 3,1 a 5,4 vezes. Assim, a reprodução observa a
+mesma relação entre os métodos, embora as proporções não sejam idênticas. A latência do Seismic na reprodução ficou
+entre 1,18 e 1,33 vez a publicada, com média de 1,23 vez.
+
+\begin{table}[H]
+	\caption{Latência média ($\mu$s) por corte de acurácia, NQ com SPLADE. A razão é a latência do PyANN dividida pela do Seismic.}
+	\label{tab:latencia}
+	\footnotesize
+	\setlength{\tabcolsep}{3.5pt}
+	\begin{tabular}{@{}rrrrrrr@{}}
+		\toprule
+		           & \multicolumn{3}{c}{Reprodução (mesma máquina)} & \multicolumn{3}{c}{Artigo (referência)}                                   \\
+		\cmidrule(lr){2-4}\cmidrule(l){5-7}
+		Corte (\%) & Seismic                                        & PyANN                                   & Razão & Seismic & PyANN & Razão \\
+		\midrule
+		90         & 231                                            & 969                                     & 4,2   & 195     & 610   & 3,1   \\
+		91         & 231                                            & 1.034                                   & 4,5   & 195     & 668   & 3,4   \\
+		92         & 249                                            & 1.136                                   & 4,6   & 211     & 748   & 3,5   \\
+		93         & 282                                            & 1.233                                   & 4,4   & 240     & 870   & 3,6   \\
+		94         & 296                                            & 1.413                                   & 4,8   & 250     & 1.224 & 4,9   \\
+		95         & 342                                            & 1.746                                   & 5,1   & 266     & 1.245 & 4,7   \\
+		96         & 378                                            & 2.169                                   & 5,7   & 286     & 1.469 & 5,1   \\
+		97         & 483                                            & 3.122                                   & 6,5   & 362     & 1.942 & 5,4   \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\columnwidth]{../../resultados/figuras/latencia_pyanns_seismic.png}
+	\Description{Gráfico de latência por corte de acurácia para o Seismic e o PyANN, na reprodução e no artigo, em escala logarítmica.}
+	\caption{Latência por corte de acurácia: Seismic e PyANN na reprodução (linhas contínuas) e no artigo (tracejadas).}
+	\label{fig:latencia}
+\end{figure}
+
+A vantagem observada responde afirmativamente à \ref{questao:principal} no cenário avaliado: o Seismic apresentou
+menor latência que o PyANN nas taxas de acurácia considerados. O resultado acompanha a tendência do artigo, mas não
+confirma exatamente as proporções publicadas. A diferença entre elas deve ser interpretada considerando o escopo da
+reprodução e as ameaças à validade discutidas adiante. Quanto à \ref{questao:latencia}, a razão em relação ao artigo permanece próxima entre os cortes mais baixos e aumenta
+nos cortes mais altos.
+
+\subsection{Qualidade do ranqueamento (MRR@10 e nDCG@10)}
+
+Para o NQ, o artigo não publica valores de MRR@10 ou nDCG@10 comparáveis aos desta reprodução. A análise dessas
+métricas constitui, portanto, uma verificação adicional da \ref{questao:ranqueamento}. O mesmo avaliador calcula os
+resultados dos dois métodos com os julgamentos de relevância do BEIR para o NQ, que somam 4.201 julgamentos positivos
+para 3.452 consultas. No ranqueamento exato por produto interno, o MRR@10 é 0,4901 e o nDCG@10 é 0,5391; esses valores
+servem como referência, pois uma busca aproximada pode superá-los. Documentos sem julgamento são considerados não
+relevantes, o que pode subestimar os valores absolutos. Como o PyANN devolve os dez candidatos fora da ordem de
+pontuação, eles são reordenados pelo produto interno exato fora da medição de tempo; sem essa etapa, seu MRR@10 é cerca
+de 0,13.
+
+A Tabela~\ref{tab:mrr} apresenta os resultados para cada corte. Entre 91\% e 97\% de recall, o MRR@10 do Seismic varia
+de 0,4866 a 0,4892, com diferença máxima de 0,0035 em relação ao resultado exato. Nos mesmos cortes, o MRR@10 do PyANN
+fica de 0,003 a 0,021 abaixo do Seismic, e o nDCG@10, de 0,003 a 0,022 abaixo. As maiores diferenças aparecem nos
+cortes mais baixos, mas sua causa não foi investigada. Em uma configuração mais rápida, com \texttt{query\_cut} igual
+a 1 e \texttt{heap\_factor} igual a 1,0, a latência é 122~$\mu$s, o recall cai para 67,6\% e o MRR@10 para 0,4205.
+As diferenças de até 0,002 entre cortes vizinhos não são interpretadas como tendência, pois não foi medida a
+variação do MRR@10 entre construções do índice.
+
+\begin{table}[t]
+	\caption{MRR@10 e nDCG@10 por corte de acurácia, NQ com SPLADE (3.452 consultas). As métricas do PyANN vêm de uma execução da busca separada da Tabela~\ref{tab:latencia}, com os mesmos valores de $ef_s$.}
+	\label{tab:mrr}
+	\small
+	\begin{tabular}{@{}rrrrr@{}}
+		\toprule
+		           & \multicolumn{2}{c}{MRR@10} & \multicolumn{2}{c}{nDCG@10}                    \\
+		\cmidrule(lr){2-3}\cmidrule(l){4-5}
+		Corte (\%) & Seismic                    & PyANN                       & Seismic & PyANN  \\
+		\midrule
+		90         & 0,4875                     & 0,4669                      & 0,5353  & 0,5132 \\
+		91         & 0,4875                     & 0,4701                      & 0,5353  & 0,5163 \\
+		92         & 0,4876                     & 0,4723                      & 0,5358  & 0,5190 \\
+		93         & 0,4879                     & 0,4751                      & 0,5363  & 0,5223 \\
+		94         & 0,4866                     & 0,4769                      & 0,5344  & 0,5244 \\
+		95         & 0,4884                     & 0,4799                      & 0,5371  & 0,5276 \\
+		96         & 0,4889                     & 0,4839                      & 0,5376  & 0,5320 \\
+		97         & 0,4892                     & 0,4861                      & 0,5376  & 0,5345 \\
+		Exato      & 0,4901                     & 0,4901                      & 0,5391  & 0,5391 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\subsection{Custos de construção e memória}
+
+A Tabela~\ref{tab:custos} apresenta o tempo e o pico de memória das etapas da reprodução. O índice do Seismic no NQ
+ocupa 5.706~MiB em disco e 5.709~MiB em memória. O artigo informa 6.416~MiB para o MS MARCO e não apresenta a tabela
+de custos para o NQ, o que impede uma comparação direta~\cite{bruch2024seismic}. A mesma limitação se aplica ao tempo
+de construção: no artigo, o índice do Seismic para o MS MARCO com SPLADE foi construído em 5 minutos, em um servidor
+com 64 \textit{threads}. Na reprodução, a construção do índice do Seismic levou 14~min 32~s e a do grafo do PyANN,
+66~min 27~s, ambas com 24 \textit{threads} e abaixo do limite de 20~GiB. As diferenças de máquina e conjunto impedem
+atribuir a diferença de tempo ao método isoladamente.
+
+\begin{table}[H]
+	\caption{Tempo e pico de memória por etapa (execução final).}
+	\label{tab:custos}
+	\small
+	\begin{tabular}{@{}p{4.6cm}rr@{}}
+		\toprule
+		Etapa                                                & Tempo       & RAM (GiB) \\
+		\midrule
+		Conversão (adaptador)                                & 5~min 25~s  & 3,78      \\
+		Construção do índice (Seismic)                       & 14~min 32~s & 14,05     \\
+		Construção do grafo (PyANN, $M = 32$, $ef_c = 1000$) & 66~min 27~s & 10,5      \\
+		Gabarito exato                                       & 2~min 09~s  & 2,58      \\
+		Grade de 50 configurações (Seismic)                  & 6~min 56~s  & 11,17     \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\subsection{O que o artigo mostra e não reproduzimos}
+
+Além do NQ com SPLADE, o artigo compara o Seismic a métodos de grafo em outros conjuntos e modelos. Os autores
+também investigam, por meio de um estudo de ablação no MS MARCO, a contribuição de componentes do índice. Nesse
+estudo, os blocos geométricos superam os blocos de tamanho fixo nas faixas testadas, e os resumos por importância
+alcançam maior acurácia no mesmo tempo que os resumos com as 128 maiores entradas. Com $\alpha = 0{,}5$, os resumos
+ocupam 2.885~MiB, contra 2.687~MiB da alternativa. Os autores relatam ainda que a quantização dos resumos para 8 bits
+reduz sua memória por um fator de 4 sem prejudicar a acurácia ou a latência, e que o índice direto em 16 bits apresenta
+perda de acurácia desprezível~\cite{bruch2024seismic}.
+
+Esses experimentos não integram a reprodução, limitada ao NQ com SPLADE e à avaliação adicional de MRR@10 e nDCG@10
+nesse conjunto. O MS MARCO não foi executado devido ao limite de memória; por isso, os resultados da ablação permanecem
+como conclusões dos autores, sem verificação neste trabalho. Uma ablação no NQ seria uma avaliação adicional, e não a
+reprodução dos experimentos realizados no MS MARCO.
+
+\section{Ameaças à Validade}
+
+\subsection{Validade de construto}
+
+A acurácia mede recall@10 em relação a um gabarito exato calculado sobre os mesmos vetores, e não a qualidade do
+ranqueamento segundo julgamentos de relevância. O MRR@10 e o nDCG@10 cobrem essa lacuna, mas os julgamentos do BEIR são
+esparsos, com cerca de 1,2 documento relevante por consulta, e consideram não relevantes os documentos sem julgamento.
+Esses valores também não têm referência publicada para o NQ, e o do PyANN depende da reordenação dos dez candidatos por
+produto interno exato. A razão de latência por corte é um critério adotado nesta reprodução, sem tolerância definida
+pelo artigo. A comparação de tempos de construção exige cautela, pois o artigo usa outro conjunto, outra máquina e
+outro número de threads.
+
+\subsection{Validade interna}
+
+O adaptador altera a conversão dos dados e acrescenta uma etapa de 5~min 25~s, incluindo uma segunda leitura de
+22,8~GiB. A construção parte do arquivo binário produzido pela conversão. A equivalência desse arquivo com a saída do
+conversor original foi verificada apenas nos dois primeiros arquivos de entrada, pois o conversor original não terminou
+na máquina local. Assim, a equivalência completa permanece sem confirmação.
+
+O artigo informa a compilação com Rust 1.77, mas o repositório dos autores fixa apenas o canal \textit{nightly} no
+arquivo \texttt{rust-toolchain.toml}, sem número de versão, e não informa a versão exata usada nos experimentos. A
+reprodução compilou o código com a versão 1.102.0 do \textit{nightly}, de novembro de 2026. Uma diferença de compilador
+pode alterar a latência; esse efeito não foi isolado, pois o código não foi recompilado com uma versão anterior. A
+diferença constitui uma ameaça à validade interna, pois pode afetar a medição de tempo.
+
+A máquina de uso geral não tinha isolamento de núcleos nem frequência fixa, e o processador mistura núcleos de
+desempenho e de eficiência. A construção do Seismic usa centroides sem semente fixa. As duas rodadas completas do
+Seismic são insuficientes para estimar a variação dos resultados ou atribuir ao hardware uma diferença específica de
+tempo. No PyANN, o tempo foi medido por lote a partir do Python, sem fixação de núcleo. Duas execuções da busca diferiram
+de 4\% a 5\%.
+
+\subsection{Validade externa}
+
+A reprodução avalia apenas o menor conjunto, com o modelo SPLADE e uma máquina. Os resultados não permitem extrapolar o
+desempenho para o MS MARCO, o E-SPLADE ou o uniCOIL-T5.
+
+\subsection{Validade de conclusão}
+
+O arquivo publicado contém 3.452 consultas, enquanto o artigo cita 7.842~\cite{bruch2024seismic}. As 3.452 consultas
+coincidem com o conjunto de teste do NQ no BEIR, mas a origem dos 7.842 do artigo permanece sem explicação, e não há
+confirmação de que os autores avaliaram as mesmas consultas. A comparação com o PyANN utiliza apenas uma das dez
+configurações de índice do artigo e não emprega poda de consultas. As outras configurações não foram medidas e podem
+reduzir a latência do PyANN. Além disso, o artigo não esclarece como reúne os resultados dessas configurações nem
+detalha a poda das consultas nesse método. Essas limitações impedem afirmar que a vantagem medida seja um limite
+superior comprovado ou confirmar a razão publicada, de 3,1 a 5,4. GrassRMA, IOQP, SparseIVF e PISA não foram
+executados, e a reprodução não permite concluir sobre eles.
+
+\section{Conclusão}
+
+A reprodução, reduzida ao NQ com SPLADE e a um dos cinco métodos de referência, responde afirmativamente à pergunta
+principal dentro desse escopo: na mesma máquina, o Seismic foi mais rápido que o PyANN nos oito cortes de acurácia, de
+90\% a 97\%, e de 4,2 a 6,5 vezes mais rápido, contra 3,1 a 5,4 vezes no artigo. Como o PyANN teve uma só das dez
+configurações de índice, a vantagem observada pode mudar com uma avaliação mais ampla. O resultado concorda com o artigo
+no sentido e na ordem de grandeza, mas não confirma os fatores publicados. A latência do Seismic ficou de 18\% a 33\% acima da publicada, sem
+causa isolada pelos dados disponíveis, e abaixo de 1~ms em todos os cortes. O MRR@10 do Seismic nas configurações de
+91\% a 97\% de recall ficou entre 0,4866 e 0,4892, contra 0,4901 do top-10 exato, e o do PyANN ficou de 0,003 a 0,021
+abaixo do Seismic. A ablação, os demais métodos de referência e os demais conjuntos permaneceram fora do escopo. A
+construção do índice do Seismic levou 14~min 32~s e a do grafo do PyANN, 66~min 27~s, em condições que não permitem
+comparação direta com os tempos publicados.
+
+\subsection{Reprodutibilidade e artefatos}
+\pendente{Endereço do repositório, a ser acrescentado quando for publicado.}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}
