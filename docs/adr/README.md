@@ -1,14 +1,13 @@
 # Registros de Decisão Arquitetural
 
-Este diretório mantém a memória arquitetural durável do repositório de reprodução do **Seismic**. Cada decisão
-estrutural com impacto sobre reprodutibilidade, isolamento do submódulo ou formato dos artefatos recebe um arquivo
-numerado em `docs/adr/`.
+Este diretório reúne as decisões arquiteturais da reprodução do **Seismic**. Cada decisão estrutural que afeta a
+reprodutibilidade, os submódulos ou os artefatos recebe um arquivo numerado.
 
 ## Quando Registrar um ADR
 
 Crie um ADR quando uma mudança alterar fronteiras entre código original e código da reprodução, formato de entrada ou
-saída binária, limites de hardware ou garantias de reprodutibilidade. Ajustes de rotina e valores de parâmetros devem
-seguir o fluxo documentado no `README.md` e em `docs/DIFERENCAS-REPRODUCAO.md`.
+saída binária, limites de hardware ou garantias de reprodutibilidade. O [README principal](../../README.md) descreve os
+comandos e o fluxo de execução.
 
 ## Formato e Regras
 

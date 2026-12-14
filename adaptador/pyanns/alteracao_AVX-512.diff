@@ -1,5 +1,5 @@
 diff --git a/third_party/helpa/helpa/platform/x86/dot_impl.hpp b/third_party/helpa/helpa/platform/x86/dot_impl.hpp
-index 7365cce..fee84e8 100644
+index 7365cce..c5c6c96 100644
 --- a/third_party/helpa/helpa/platform/x86/dot_impl.hpp
 +++ b/third_party/helpa/helpa/platform/x86/dot_impl.hpp
 @@ -223,6 +223,7 @@ dota_s8_s8(const int8_t* x, const int8_t* y, const int32_t d) {
@@ -10,7 +10,7 @@ index 7365cce..fee84e8 100644
  inline int32_t
  dota_u8_s8_256(const uint8_t* x, const int8_t* y) {
      __m512i sum0 = _mm512_setzero_si512();
-@@ -242,6 +243,15 @@ dota_u8_s8_256(const uint8_t* x, const int8_t* y) {
+@@ -242,6 +243,14 @@ dota_u8_s8_256(const uint8_t* x, const int8_t* y) {
      sum0 = _mm512_add_epi32(sum0, sum1);
      return -_mm512_reduce_add_epi32(sum0);
  }

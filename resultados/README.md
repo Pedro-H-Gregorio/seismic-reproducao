@@ -1,7 +1,7 @@
 # Dicionário dos Artefatos de Resultados
 
-Este diretório reúne os registros de execução, as planilhas comparativas em CSV/TSV, o relatório em R Markdown e o
-gráfico gerado na reprodução do **Seismic** no conjunto `NQ-Splade`. Nenhum arquivo de saída deve ser editado
+Este diretório reúne os registros de execução, as planilhas comparativas em CSV/TSV, o relatório em R Markdown e os
+gráficos gerados na reprodução do **Seismic** no conjunto `NQ-Splade`. Nenhum arquivo de saída deve ser editado
 manualmente após a execução do pipeline.
 
 ## Dados Coletados (`dados-coletados/`)
@@ -9,7 +9,7 @@ manualmente após a execução do pipeline.
 Todos os arquivos de dados tabulares ficam em `resultados/dados-coletados/`. Os de medição são gravados pelos
 experimentos e os `comparacao_*.csv` são derivados e gravados pelo `comparar.Rmd`.
 
-### `dados-coletados/artigo_nq_splade.csv`
+### [artigo_nq_splade.csv](./dados-coletados/artigo_nq_splade.csv)
 
 Contém as latências médias de referência publicadas na Tabela 1 do artigo original (`SPLADE on NQ`, busca com 1
 *thread*).
@@ -20,7 +20,7 @@ Contém as latências médias de referência publicadas na Tabela 1 do artigo or
 | `acuracia` | `int` | Artigo (Tabela 1) | Corte mínimo de `recall@10` em porcentagem (`90` a `97`) |
 | `latencia_us` | `int` | Artigo (Tabela 1) | Latência média por consulta em microssegundos (`µs`) |
 
-### `dados-coletados/grid_search.tsv`
+### [grid_search.tsv](./dados-coletados/grid_search.tsv)
 
 Registra a saída bruta das 50 combinações executadas por `seismic/scripts/grid_search_only_accuracy.sh` sobre o índice
 local `nq-splade.3500_0.5_0.15.index.seismic`.
@@ -32,7 +32,7 @@ local `nq-splade.3500_0.5_0.15.index.seismic`.
 | `time` | `int` | `perf_inverted_index` | Latência média por consulta em `µs` (1 *thread*, `3.452` consultas) |
 | `recall` | `float` | `seismic/scripts/accuracy.py` | Revocação `recall@10` em porcentagem frente ao gabarito exato (`groundtruth.tsv`) |
 
-### `dados-coletados/reproducao_nq_splade.csv`
+### [reproducao_nq_splade.csv](./dados-coletados/reproducao_nq_splade.csv)
 
 Consolida a menor latência local obtida em `grid_search.tsv` para cada corte de acurácia (`recall > acuracia`),
 aplicando o mesmo filtro de `seismic/scripts/extract_results.py`.
@@ -45,34 +45,41 @@ aplicando o mesmo filtro de `seismic/scripts/extract_results.py`.
 | `query_cut` | `int` | `grid_search.tsv` | Valor de `query_cut` da configuração vencedora |
 | `recall` | `float` | `grid_search.tsv` | `recall@10` efetivo alcançado pela configuração vencedora (`%`) |
 
-### `dados-coletados/mrr_grid.tsv` e `mrr_exato.tsv`
+### [mrr_grid.tsv](./dados-coletados/mrr_grid.tsv) e [mrr_exato.tsv](./dados-coletados/mrr_exato.tsv)
 
-Gravados por `executar_mrr.py` (`make run-mrr`) com os `qrels` de teste do BEIR NQ. O artigo não reporta MRR@10 nem
-nDCG@10 para o NQ.
+Gravados por [executar_mrr.py](../executar_mrr.py) (`make run-mrr`) com os `qrels` de teste do BEIR NQ. O artigo não
+reporta MRR@10 nem nDCG@10 para o NQ.
 
 | Arquivo | Campos | Significado |
 | -- | -- | -- |
 | `mrr_grid.tsv` | `heap_factor`, `query_cut`, `mrr10`, `ndcg10`, `time`, `recall` | MRR@10 e nDCG@10 das 50 configurações do Seismic, com a latência e o recall da grade |
-| `mrr_exato.tsv` | `mrr10`, `ndcg10` | Teto: o `top-10` exato do gabarito |
+| `mrr_exato.tsv` | `mrr10`, `ndcg10` | Referência: o `top-10` exato por produto interno |
 
-### `dados-coletados/pyanns_R32_L1000_busca.tsv` e `pyanns_R32_L1000_mrr.tsv`
+### Busca e Ranqueamento do PyANN
 
-Gravados por `executar_pyann.py` (`make run-pyann`) para o grafo `M = 32`, `ef_c = 1000`. A varredura de `ef_s` é a do
-artigo (passo 5 até 100 e passo 10 até 400), com 1 *thread* e `budget = 0`.
+Os arquivos [pyanns_R32_L1000_busca.tsv](./dados-coletados/pyanns_R32_L1000_busca.tsv) e
+[pyanns_R32_L1000_mrr.tsv](./dados-coletados/pyanns_R32_L1000_mrr.tsv) são gravados por
+[executar_pyann.py](../executar_pyann.py) (`make run-pyann`) para o grafo `M = 32`, `ef_c = 1000`. A
+varredura de `ef_s` cobre parte da grade do artigo, de 10 a 100 em passos de 5 e de 110 a 400 em passos de 10, com
+1 *thread* e `budget = 0`.
 
 | Arquivo | Campos | Significado |
 | -- | -- | -- |
 | `pyanns_R32_L1000_busca.tsv` | `ef`, `us`, `recall` | Latência média por consulta (`µs`, inclui o refinamento exato) e `recall@10` |
 | `pyanns_R32_L1000_mrr.tsv` | `ef`, `us_por_consulta`, `recall10`, `mrr10`, `ndcg10` | Nova passagem de busca, com os 10 candidatos reordenados pelo produto interno exato |
 
-Os arquivos `*_anterior.tsv` são a execução anterior do PyANN (mesmo *commit* e parâmetros); `make run-pyann RESTART=1`
-os recria a partir dos resultados atuais antes de sobrescrevê-los. Os arquivos `rodada_anterior_nq_splade.csv`
+Os arquivos `*_anterior.tsv` são reservados para os resultados anteriores do PyANN; `make run-pyann RESTART=1` os
+recria a partir dos resultados atuais antes de sobrescrevê-los. Na cópia atual, os arquivos anteriores e atuais do
+PyANN são idênticos. Os arquivos `rodada_anterior_nq_splade.csv`
 (`acuracia`, `latencia_us`, `heap_factor`, `query_cut`) e `rodada_anterior_etapas.csv` (`log`, `tempo`, `ram_gib`)
 guardam a rodada anterior do Seismic, extraída do antigo `comparacao_rodadas.md`.
 
-### `dados-coletados/comparacao_seismic.csv`, `comparacao_pyanns_seismic.csv` e `comparacao_pyanns_seismic_mrr.csv`
+### Tabelas de Comparação
 
-Tabelas derivadas, gravadas pelo [comparar.Rmd](./comparar.Rmd). Nada nelas é editado à mão.
+As tabelas [comparacao_seismic.csv](./dados-coletados/comparacao_seismic.csv),
+[comparacao_pyanns_seismic.csv](./dados-coletados/comparacao_pyanns_seismic.csv) e
+[comparacao_pyanns_seismic_mrr.csv](./dados-coletados/comparacao_pyanns_seismic_mrr.csv) são geradas pelo
+[comparar.Rmd](./comparar.Rmd).
 
 | Arquivo | Campos | Fórmula |
 | -- | -- | -- |
@@ -82,9 +89,10 @@ Tabelas derivadas, gravadas pelo [comparar.Rmd](./comparar.Rmd). Nada nelas é e
 
 ## Registros de Execução (`logs/`)
 
-Os arquivos `00_ambiente.log` a `08_comparacao_R.log` em `resultados/logs/` registram a saída padrão e de erro de cada
-etapa do `executar_conversao.py` (`01`, `02`, `04` e CSR) e do `executar_seismic.py` (demais), acompanhada das métricas
-de `/usr/bin/time -v` (tempo decorrido, uso de CPU, pico de memória residente e contagem de *swaps*).
+Os arquivos locais em `logs/` registram a saída das etapas da preparação e dos experimentos. Eles são gerados durante
+a execução e não são versionados. Quando disponível, `/usr/bin/time -v` registra tempo decorrido, uso de CPU, pico de
+memória residente e trocas para disco. Os valores a seguir descrevem uma execução registrada localmente e podem mudar
+em uma nova execução.
 
 | Arquivo | Etapa | Duração Medida | Pico de RAM Medido |
 | -- | -- | -- | -- |
@@ -105,6 +113,7 @@ na raiz (ou `make relatorio-container`, só com Docker).
 
 - [comparar.md](./comparar.md): relatório GFM gerado, com Seismic x PyANN (latência, MRR@10, nDCG@10), Seismic x artigo
   (referência), custos de construção e comparação com a rodada anterior.
-- `figuras/latencia_pyanns_seismic.png`: curvas de latência por acurácia, em escala log, do Seismic e do PyANN na
-  reprodução e no artigo. É a figura usada no manuscrito.
-- `figuras/mrr_ndcg_pyanns_seismic.png`: MRR@10 e nDCG@10 por corte, com o teto do `top-10` exato.
+- [latencia_pyanns_seismic.png](./figuras/latencia_pyanns_seismic.png): curvas de latência por acurácia do Seismic e
+  do PyANN, na reprodução e no artigo. É a figura usada no manuscrito.
+- [mrr_ndcg_pyanns_seismic.png](./figuras/mrr_ndcg_pyanns_seismic.png): MRR@10 e nDCG@10 por corte, com os valores
+  de referência do `top-10` exato.
