@@ -60,7 +60,10 @@ seismic-reproducao/
 
 - Linux com `systemd-run --user --scope` e `/usr/bin/time`. As etapas pesadas usam limite de 20 GiB de memória, sem
   memória de troca (*swap*).
-- Git, `make`, `uv`, Python 3.12 e ferramentas de compilação. O Seismic usa Rust no canal *nightly*.
+- Git, `make`, `uv` e Python 3.12.
+- Rust no canal *nightly*, instalado com `rustup`, e o `cargo`. O canal é escolhido por `seismic/rust-toolchain.toml`. A
+  compilação do Seismic é obrigatória e roda dentro de `make run-conversao`.
+- Compiladores C e C++ (`gcc` e `g++`) para compilar o PyANN em `make install-pyann`.
 - Espaço em disco para os dados originais, os arquivos extraídos e convertidos, o índice e o grafo. Os dados ocupam
   dezenas de GiB.
 - Para gerar o relatório, `Rscript`, `rmarkdown`, `knitr` e `pandoc`, ou Docker.
@@ -78,9 +81,9 @@ cd seismic-reproducao
 make install
 ```
 
-A URL do repositório ainda precisa ser definida. Em uma cópia já clonada, `make install` inicializa os submódulos e
-instala as dependências Python. A reprodução usa o Seismic no *commit* `1d57e20b490631ba70b7c3479ae979743acea798` e o
-PyANN no *commit* `cbb5c8189d280419def6b96bc1f781e0d24b77ff`.
+Em uma cópia já clonada, `make install` inicializa os submódulos e instala as dependências Python. A reprodução usa o
+Seismic no *commit* `1d57e20b490631ba70b7c3479ae979743acea798` e o PyANN no *commit*
+`cbb5c8189d280419def6b96bc1f781e0d24b77ff`.
 
 ### 2. Baixar e Preparar os Dados
 
@@ -91,9 +94,10 @@ wget "https://huggingface.co/datasets/tuskanny/seismic-nq-splade/resolve/main/qu
 make run-conversao
 ```
 
-A preparação extrai os arquivos quando necessário, converte os vetores, gera o gabarito exato, obtém os julgamentos de
-relevância e prepara os dados do PyANN. Para refazer as etapas mesmo quando os arquivos já existem, execute
-`make run-conversao RESTART=1`.
+A preparação começa compilando o Seismic com `cargo build --release` e `RUSTFLAGS="-C target-cpu=native"`, por isso o
+Rust precisa estar instalado antes deste passo. Depois, extrai os arquivos quando necessário, converte os vetores, gera
+o gabarito exato, obtém os julgamentos de relevância e prepara os dados do PyANN. Para refazer as etapas mesmo quando os
+arquivos já existem, execute `make run-conversao RESTART=1`.
 
 ### 3. Executar o Seismic
 
@@ -102,8 +106,8 @@ make run-seismic
 make run-mrr
 ```
 
-O primeiro comando constrói o índice e executa a busca e a grade de parâmetros. O segundo calcula MRR@10 e nDCG@10.
-Para reconstruir o índice, use `make run-seismic RESTART=1`.
+O primeiro comando constrói o índice e executa a busca e a grade de parâmetros. O segundo calcula MRR@10 e nDCG@10. Para
+reconstruir o índice, use `make run-seismic RESTART=1`.
 
 ### 4. Executar o PyANN
 
@@ -117,10 +121,6 @@ make run-pyann
 O primeiro comando aplica a alteração de compatibilidade e instala o PyANN. O segundo constrói o grafo e executa as
 buscas e a avaliação de ranqueamento. Para reconstruir o grafo, use `make run-pyann RESTART=1`; a execução guarda os
 resultados anteriores como `*_anterior.tsv`.
-
-A avaliação de ranqueamento do PyANN tem uma falha de importação identificada na versão atual de
-`adaptador/pyanns/mrr_pyanns.py`. Por isso, a conclusão de `make run-pyann` nessa versão ainda depende da correção do
-caminho de importação.
 
 ### 5. Gerar o Relatório
 

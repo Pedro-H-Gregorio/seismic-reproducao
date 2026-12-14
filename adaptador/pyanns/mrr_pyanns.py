@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pyanns
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from adaptador.seismic.avaliar_mrr import avaliar, carregar_qrels  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "seismic"))
+from avaliar_mrr import avaliar, carregar_qrels  # noqa: E402
 
 docs, queries, grafo, qrels_path, dados, gt_path, saida = sys.argv[1:8]
 K = 10
