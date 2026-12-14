@@ -73,7 +73,7 @@ compartilhada pelos dois experimentos; depois dela, o Seismic e o PyANN podem se
 ### 1. Obter o Código
 
 ```bash
-git clone --recurse-submodules <url-do-repositorio>
+git clone --recurse-submodules https://github.com/Pedro-H-Gregorio/seismic-reproducao.git
 cd seismic-reproducao
 make install
 ```
